@@ -2,7 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { assertPublicUrl } from "./net-guard";
 import { htmlToText } from "./html-text";
-import { queryEntries, recordEvent, teamOf, upsertEntry, type User } from "./repo";
+import { recordEvent, teamOf, type User } from "./repo";
+import { getObject, saveToMemory, searchMemory } from "./memory";
+import { OBJECT_TYPES } from "./ontology";
 import { parseLocation } from "./routing";
 import { matchSkills } from "./skills";
 import { saveFile } from "./drive";
@@ -127,21 +129,32 @@ export const TOOLS = [
     run: (_u, i) => scrape(i.url),
   }),
   def({
-    name: "hub.search",
-    title: "Search the hub",
-    description: "Search everything the caller can see in the shared context store.",
-    input: z.object({ query: z.string().max(400).optional(), prefix: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).default(20) }),
-    run: async (u, i) => ({ entries: queryEntries(u, { q: i.query, prefix: i.prefix, limit: i.limit }) }),
+    name: "memory.search",
+    title: "Search memory",
+    description: "Keyword + vector search over the projects, tasks, documents, people, teams, customers and items the caller can see.",
+    input: z.object({ query: z.string().min(1).max(400), type: z.enum(OBJECT_TYPES).optional(), limit: z.number().int().min(1).max(50).default(10) }),
+    run: async (u, i) => ({ results: await searchMemory(u, i.query, { type: i.type, limit: i.limit }) }),
   }),
   def({
-    name: "hub.save",
-    title: "Save to the hub",
+    name: "memory.get",
+    title: "Open a memory object",
+    description: "One object's properties, related objects (with how they relate) and the items it came from.",
+    input: z.object({ id: z.string().min(1).max(100) }),
+    run: async (u, i) => {
+      const o = getObject(u, i.id);
+      if (!o) throw Object.assign(new Error("Not found"), { status: 404 });
+      return o;
+    },
+  }),
+  def({
+    name: "memory.save",
+    title: "Save to memory",
     description: "Save knowledge to a location: people/<you>/…, teams/<your team>/… or org/….",
     input: z.object({ location: z.string().min(3).max(300), title: z.string().min(1).max(300), body: z.string().max(50_000).optional() }),
     run: async (u, i) => {
       const route = parseLocation(i.location, { handle: u.handle, team: teamOf(u) });
       if ("error" in route) throw new Error(route.error);
-      const id = upsertEntry(u, {
+      const { id } = saveToMemory(u, {
         visibility: route.visibility,
         location: route.location,
         source: "agent",

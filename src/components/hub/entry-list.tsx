@@ -15,6 +15,7 @@ const KIND_ICON: Record<string, React.ElementType> = {
   pull_request: GitPullRequest,
   file: File,
   memory: Brain,
+  task: CircleDot,
 };
 
 const brands = new Map(connectors.map((c) => [c.id, c.brand]));

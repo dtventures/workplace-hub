@@ -48,6 +48,7 @@ export const github: ConnectorDefinition = {
           body: r.description ?? undefined,
           url: r.html_url,
           occurredAt: r.pushed_at,
+          refs: { project: r.full_name },
         });
     }
     if (streams.includes("work")) {
@@ -62,6 +63,7 @@ export const github: ConnectorDefinition = {
           url: i.html_url,
           author: i.user.login,
           occurredAt: i.updated_at,
+          refs: { project: i.repository?.full_name, status: i.pull_request ? "In review" : "Open", assignee: "me" },
         });
     }
     return items;
@@ -70,10 +72,10 @@ export const github: ConnectorDefinition = {
     const handle = profile.email.split("@")[0];
     const team = (profile.team || "platform").toLowerCase().replace(/\s+/g, "-");
     const all: ContextItemInput[] = [
-      { externalId: "repo:1", stream: "repos", kind: "repo", title: `acme/${team}-service`, body: "Core service for the team. Go, Postgres.", url: "https://github.com", occurredAt: hoursAgo(3) },
-      { externalId: "repo:2", stream: "repos", kind: "repo", title: "acme/web", body: "Customer-facing Next.js app", url: "https://github.com", occurredAt: hoursAgo(20) },
-      { externalId: "pr:41", stream: "work", kind: "pull_request", title: "Add retry budget to the ingest worker", body: `acme/${team}-service · Review requested`, url: "https://github.com", author: "mchen", occurredAt: hoursAgo(1) },
-      { externalId: "issue:88", stream: "work", kind: "issue", title: "Onboarding: get local env running", body: "acme/web · Starter issue for new joiners", url: "https://github.com", author: "lead", occurredAt: hoursAgo(26) },
+      { externalId: "repo:1", stream: "repos", kind: "repo", title: `acme/${team}-service`, body: "Core service for the team. Go, Postgres.", url: "https://github.com", occurredAt: hoursAgo(3), refs: { project: `acme/${team}-service` } },
+      { externalId: "repo:2", stream: "repos", kind: "repo", title: "acme/web", body: "Customer-facing Next.js app", url: "https://github.com", occurredAt: hoursAgo(20), refs: { project: "acme/web" } },
+      { externalId: "pr:41", stream: "work", kind: "pull_request", title: "Add retry budget to the ingest worker", body: `acme/${team}-service · Review requested`, url: "https://github.com", author: "mchen", occurredAt: hoursAgo(1), refs: { project: `acme/${team}-service`, status: "In review", assignee: "me", people: ["mchen"] } },
+      { externalId: "issue:88", stream: "work", kind: "issue", title: "Onboarding: get local env running", body: "acme/web · Starter issue for new joiners", url: "https://github.com", author: "lead", occurredAt: hoursAgo(26), refs: { project: "acme/web", status: "Open", assignee: "me" } },
     ];
     return { accountLabel: `@${handle}`, items: all.filter((i) => streams.includes(i.stream)) };
   },

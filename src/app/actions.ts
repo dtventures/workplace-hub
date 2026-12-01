@@ -16,7 +16,9 @@ import {
   teamOf,
   updateProfile,
   upsertUserByEmail,
+  getUser,
 } from "@/lib/repo";
+import { pruneObjects, syncDirectory } from "@/lib/memory";
 import { getConnector, resolveStreamSettings } from "@/lib/connectors/registry";
 import { syncConnector } from "@/lib/intake";
 import { createSkill, findManagedByName, publishVersion } from "@/lib/skills";
@@ -71,6 +73,12 @@ export async function saveProfile(_: FormState, form: FormData): Promise<FormSta
   const parsed = profileSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   updateProfile(user.id, parsed.data);
+  const fresh = getUser(user.id);
+  if (fresh) syncDirectory(fresh);
+  if (form.get("intent") === "settings") {
+    revalidatePath("/", "layout");
+    return { ok: "Profile saved" };
+  }
   redirect("/onboarding/tools");
 }
 
@@ -78,6 +86,7 @@ export async function disconnect(connectorId: string) {
   const user = await requireUser();
   const c = getConnector(connectorId);
   deleteConnection(user.id, connectorId);
+  pruneObjects();
   recordEvent(user, "connector.disconnected", { connector: connectorId, name: c?.name ?? connectorId });
   revalidatePath("/", "layout");
 }
@@ -286,4 +295,15 @@ export async function publishSkillVersion(_: FormState, form: FormData): Promise
 export async function mockConnectionExists(connectorId: string) {
   const user = await requireUser();
   return Boolean(getConnection(user.id, connectorId));
+}
+
+/* ───────────── apps ───────────── */
+
+export async function requestApp(appId: string): Promise<FormState> {
+  const user = await requireUser();
+  const { CATALOG } = await import("@/lib/connectors/catalog");
+  const app = CATALOG.find((a) => a.id === appId);
+  if (!app) return { error: "Unknown app" };
+  recordEvent(user, "app.requested", { app: app.id, name: app.name }, "org");
+  return { ok: `Requested ${app.name}` };
 }

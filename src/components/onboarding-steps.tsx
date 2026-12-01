@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export const STEPS = [
   { href: "/onboarding/profile", label: "Profile" },
-  { href: "/onboarding/tools", label: "Connect tools" },
+  { href: "/onboarding/tools", label: "Connect apps" },
   { href: "/onboarding/sharing", label: "Sharing" },
   { href: "/onboarding/review", label: "Review" },
 ];

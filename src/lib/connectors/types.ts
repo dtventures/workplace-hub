@@ -13,6 +13,8 @@ export type ContextKind =
   | "issue"
   | "pull_request"
   | "file"
+  /** Something to do that the hub itself created, e.g. a workflow dropping work in your inbox. */
+  | "task"
   /** Written by an agent or a person directly, not pulled from a tool. */
   | "memory";
 
@@ -39,6 +41,20 @@ export interface ContextItemInput {
   url?: string;
   author?: string;
   occurredAt: string; // ISO timestamp
+  /** Structured hints for the Memory ontology, when the tool knows them (project, assignee…). */
+  refs?: ItemRefs;
+}
+
+/** What a connector knows about how an item relates to the core object types. */
+export interface ItemRefs {
+  project?: string;
+  status?: string;
+  assignee?: string;
+  due?: string;
+  people?: string[];
+  emails?: string[];
+  customer?: string;
+  team?: string;
 }
 
 /** A slice of a tool the employee can choose to share or withhold. */

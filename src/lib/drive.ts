@@ -5,7 +5,8 @@ import path from "node:path";
 import { db } from "./db";
 import { env } from "./env";
 import { canRead } from "./routing";
-import { recordEvent, teamOf, upsertEntry, type User } from "./repo";
+import { recordEvent, teamOf, type User } from "./repo";
+import { saveToMemory } from "./memory";
 import type { Visibility } from "./connectors/types";
 
 /**
@@ -68,7 +69,7 @@ export async function saveFile(
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
   const text = TEXT_LIKE.test(mime) || TEXT_EXT.test(name) ? Buffer.from(file.bytes.slice(0, 50_000)).toString("utf8") : null;
 
-  const entryId = upsertEntry(owner, {
+  const { id: entryId } = saveToMemory(owner, {
     visibility,
     location: driveLocation(owner, visibility, generated ? "generated" : "uploads"),
     source: generated ? "agent" : "person",

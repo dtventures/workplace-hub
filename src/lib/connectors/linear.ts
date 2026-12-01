@@ -1,11 +1,11 @@
 import type { ConnectorDefinition, ContextItemInput } from "./types";
 import { api, hoursAgo } from "./http";
 
-type LinearIssue = { id: string; identifier: string; title: string; url: string; updatedAt: string; description?: string; state: { name: string }; team: { name: string } };
+type LinearIssue = { id: string; identifier: string; title: string; url: string; updatedAt: string; dueDate?: string; description?: string; state: { name: string }; team: { name: string }; project?: { name: string } };
 
 const QUERY = `query HubContext {
   viewer { name assignedIssues(first: 30, orderBy: updatedAt, filter: { state: { type: { nin: ["completed", "canceled"] } } }) {
-    nodes { id identifier title url updatedAt description state { name } team { name } } } }
+    nodes { id identifier title url updatedAt dueDate description state { name } team { name } project { name } } } }
 }`;
 
 export const linear: ConnectorDefinition = {
@@ -48,6 +48,7 @@ export const linear: ConnectorDefinition = {
         body: [i.team.name, i.state.name, i.description?.slice(0, 280)].filter(Boolean).join(" · "),
         url: i.url,
         occurredAt: i.updatedAt,
+        refs: { project: i.project?.name, status: i.state.name, assignee: "me", due: i.dueDate, team: i.team.name },
       })
     );
   },
@@ -57,8 +58,9 @@ export const linear: ConnectorDefinition = {
     return {
       accountLabel: profile.name,
       items: [
-        { externalId: "issue:1", stream: "issues", kind: "issue", title: `${key}-101 Set up dev environment`, body: "Onboarding · Todo", url: "https://linear.app", occurredAt: hoursAgo(5) },
-        { externalId: "issue:2", stream: "issues", kind: "issue", title: `${key}-117 Pair on the ingest pipeline`, body: "Onboarding · Backlog", url: "https://linear.app", occurredAt: hoursAgo(22) },
+        { externalId: "issue:1", stream: "issues", kind: "issue", title: `${key}-101 Set up dev environment`, body: "Onboarding · Todo", url: "https://linear.app", occurredAt: hoursAgo(5), refs: { project: "Onboarding", status: "Todo", assignee: "me" } },
+        { externalId: "issue:2", stream: "issues", kind: "issue", title: `${key}-117 Pair on the ingest pipeline`, body: "Ingest pipeline · Backlog", url: "https://linear.app", occurredAt: hoursAgo(22), refs: { project: "Ingest pipeline", status: "Backlog", assignee: "me", people: ["Priya"] } },
+        { externalId: "issue:3", stream: "issues", kind: "issue", title: `${key}-124 Northwind data migration dry run`, body: "Ingest pipeline · Todo · For the Northwind launch", url: "https://linear.app", occurredAt: hoursAgo(9), refs: { project: "Ingest pipeline", status: "Todo", assignee: "me", customer: "Northwind", due: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10) } },
       ],
     };
   },

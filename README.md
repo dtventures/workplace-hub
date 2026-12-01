@@ -2,7 +2,7 @@
 
 A stateful, multiplayer workplace app that acts as a central context hub. Everyone's tools, and everyone's agents, read from and write to the same place, and repeatable work runs through shared **skills** that improve centrally.
 
-A new employee signs in, sets their team, and gets a hub that is already set up for that team: recommended apps, sharing defaults, starter skills and workflows. They connect their apps, choose what's shared and with whom, and land in the hub, which has six tabs: Context, Skills, Workflows, Drive, Apps and Agents.
+A new employee signs in, sets their team, and gets a hub that is already set up for that team: recommended apps, sharing defaults, starter skills and workflows. They connect their apps, choose what's shared and with whom, and land in the hub: Memory, Skills, Workflows, Drive and Agents, with Apps, Sharing and Profile under Settings.
 
 ## Run it
 
@@ -24,6 +24,8 @@ Requires Node 22.5+ (uses the built-in `node:sqlite`). `npm test` runs the unit 
 | Generic OAuth 2 (PKCE, basic/body client auth, refresh) + demo consent screen | `src/lib/oauth.ts`, `src/app/oauth/mock` |
 | Intake: pull context from a tool and route it into the store | `src/lib/intake.ts` |
 | Shared context store with location routing + visibility | `src/lib/routing.ts`, `src/lib/repo.ts` |
+| Memory: ontology, mapping, vector index, hybrid search | `src/lib/ontology.ts`, `src/lib/memory.ts`, `src/lib/embeddings.ts` |
+| App directory (connect or request any app) | `src/components/apps-directory.tsx`, `src/lib/connectors/catalog.ts` |
 | Skills (shared agents, SKILL.md upload, versions, runs, feedback) | `src/lib/skills.ts`, `src/lib/skill-md.ts`, `src/app/api/v1/skills` |
 | Workflows (scheduled + event triggers) and automatic suggestions | `src/lib/workflows.ts`, `src/lib/schedule.ts`, `src/lib/events-catalog.ts`, `src/lib/suggestions.ts` |
 | Team-based setup (templates per team) | `src/lib/team-templates.ts`, `src/lib/team-setup.ts` |
@@ -44,6 +46,23 @@ org/<area>/<source>               everyone
 ```
 
 During onboarding each tool's streams (e.g. Google Calendar, Slack channel messages) get a sharing level: Off, Just me, My team, Everyone. That choice decides the location. Agents write to the same tree, so knowledge one person's agent captures in `teams/platform/knowledge/...` is immediately there for a teammate's agent.
+
+## Memory and the ontology
+
+Raw items are only half of it. Every item is mapped, as it lands, onto a small set of core databases:
+
+| Type | What it is | Identity |
+| --- | --- | --- |
+| Projects | repos, Linear/Jira projects, initiatives | project name or repo |
+| Tasks | issues, PRs, tickets, inbox items | the item it came from |
+| Documents | docs, pages, files, notes agents saved | the item it came from |
+| People | teammates and outside contacts | email, else name |
+| Teams | groups that own projects | team name |
+| Customers | companies you work with | email domain or company name |
+
+Relations: task *part of* project, task *assigned to* person, task/document/project *for* customer, document *written by* person, person *member of* team, project *owned by* team, and *mentions*. Mapping uses the structured hints connectors and agents send (`refs`: project, status, assignee, due, people, emails, customer, team), email domains (outside domains become customers) and names already in memory found in the text. It is idempotent, so re-syncs update in place.
+
+Access never widens: an object is visible only through an item you can read (people and teams from the user directory are visible to everyone). Every item and object is embedded (OpenAI or Voyage if a key is set, otherwise a local hashing embedding) and search combines keyword and vector scores. Vectors live in SQLite and are compared brute force, which is fine to tens of thousands of rows; move to Postgres + pgvector beyond that.
 
 ## Connecting real tools
 
@@ -66,7 +85,11 @@ Create a token in **Hub → Agents**, then send `Authorization: Bearer hub_…`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/context?prefix=&q=&kind=&limit=` | Read everything you can see |
-| POST | `/api/v1/context` | Write `{ location, title, body?, kind?, url?, external_id?, via? }` |
+| POST | `/api/v1/context` | Write `{ location, title, body?, kind?, url?, external_id?, via?, refs? }`; mapped into Memory |
+| GET | `/api/v1/ontology` | Types, relations, how to navigate, and counts you can see |
+| GET | `/api/v1/memory/search?q=&type=` | Hybrid search, objects first |
+| GET | `/api/v1/memory/objects?type=&q=` | List objects of a type |
+| GET | `/api/v1/memory/objects/:id` | Properties, related objects and source items |
 | GET | `/api/v1/locations` | Location tree + where you can write |
 | GET | `/api/v1/skills/match?task=` | Before doing a task: is there a skill? Returns `route_to` or `suggest_skill` |
 | GET/POST | `/api/v1/skills` | List / create a skill (creator becomes manager) |
@@ -98,7 +121,7 @@ A workflow is a trigger plus steps. Triggers are **scheduled** (daily, weekdays,
 
 ### Drive and the toolbox
 
-Drive holds uploaded files and assets that skills generate, shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `hub.search`, `hub.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
+Drive holds uploaded files and assets that skills generate, shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `memory.search`, `memory.get`, `memory.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
 
 ## Known limits / next steps
 

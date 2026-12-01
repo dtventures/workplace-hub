@@ -23,6 +23,8 @@ function describe(e: HubEvent): string {
       return `connected ${p.name}`;
     case "connector.disconnected":
       return `disconnected ${p.name}`;
+    case "app.requested":
+      return `asked for ${p.name} to be added to Apps`;
     case "sync.started":
       return `is syncing ${p.name}…`;
     case "sync.completed":

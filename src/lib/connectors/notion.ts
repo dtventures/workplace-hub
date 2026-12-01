@@ -68,6 +68,7 @@ export const notion: ConnectorDefinition = {
         { externalId: "page:1", stream: "pages", kind: "document", title: "Team handbook", body: `How the ${profile.team || "team"} team works`, url: "https://notion.so", occurredAt: hoursAgo(10) },
         { externalId: "page:2", stream: "pages", kind: "document", title: "Q1 planning template", url: "https://notion.so", occurredAt: hoursAgo(30) },
         { externalId: "page:3", stream: "pages", kind: "document", title: "Architecture decision records", url: "https://notion.so", occurredAt: hoursAgo(80) },
+        { externalId: "page:4", stream: "pages", kind: "document", title: "Northwind account plan", body: "Champion: Dana (VP Data). Renewal in Q2. Wants the migration done before launch.", url: "https://notion.so", occurredAt: hoursAgo(15), refs: { customer: "Northwind" } },
       ],
     };
   },

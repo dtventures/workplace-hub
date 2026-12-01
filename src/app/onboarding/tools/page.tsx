@@ -6,6 +6,8 @@ import { connectorSummaries } from "@/lib/connectors/summary";
 import { recommendedTools } from "@/lib/team-setup";
 import { templateFor } from "@/lib/team-templates";
 import { ConnectorCard } from "@/components/connector-card";
+import { AppsDirectory } from "@/components/apps-directory";
+import { CATALOG } from "@/lib/connectors/catalog";
 import { ReturnToast } from "@/components/return-toast";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -36,9 +38,9 @@ export default async function ToolsStep() {
         <ReturnToast />
       </Suspense>
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Connect your tools</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Connect your apps</h1>
         <p className="text-muted-foreground">
-          Each tool feeds context into the shared hub. You choose what&apos;s shared, and with whom, on the next step.
+          Each app feeds your team&apos;s memory. You choose what&apos;s shared, and with whom, on the next step. You can add more apps any time from Settings.
         </p>
         <div className="flex items-center gap-3 pt-2">
           <Progress value={(connected / all.length) * 100} className="max-w-xs" />
@@ -69,16 +71,7 @@ export default async function ToolsStep() {
         </div>
       </section>
 
-      {others.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-muted-foreground text-sm font-medium">More tools</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {others.map((c) => (
-              <ConnectorCard key={c.id} c={c} returnTo="/onboarding/tools" />
-            ))}
-          </div>
-        </section>
-      )}
+      <AppsDirectory apps={others} catalog={CATALOG} returnTo="/onboarding/tools" title="More apps" />
 
       <div className="flex justify-between">
         <Button variant="ghost" asChild>
@@ -88,7 +81,7 @@ export default async function ToolsStep() {
         </Button>
         <Button asChild disabled={connected === 0}>
           <Link href={connected ? "/onboarding/sharing" : "#"} aria-disabled={connected === 0}>
-            {connected ? "Continue" : "Connect at least one tool"} <ArrowRight />
+            {connected ? "Continue" : "Connect at least one app"} <ArrowRight />
           </Link>
         </Button>
       </div>

@@ -113,10 +113,11 @@ export const slackConnector: ConnectorDefinition = {
   mock(profile, { streams }) {
     const team = (profile.team || "platform").toLowerCase().replace(/\s+/g, "-");
     const all: ContextItemInput[] = [
-      { externalId: "channel:C1", stream: "channels", kind: "channel", title: `#team-${team}`, body: "Day-to-day coordination for the team", occurredAt: hoursAgo(2) },
+      { externalId: "channel:C1", stream: "channels", kind: "channel", title: `#team-${team}`, body: "Day-to-day coordination for the team", occurredAt: hoursAgo(2), refs: { team: profile.team || "platform" } },
       { externalId: "channel:C2", stream: "channels", kind: "channel", title: "#announcements", body: "Company-wide news", occurredAt: hoursAgo(30) },
       { externalId: "msg:C1:1", stream: "messages", kind: "message", title: `#team-${team}`, body: `Welcome ${profile.name.split(" ")[0]}! Your onboarding buddy is Maya.`, author: "Priya", occurredAt: hoursAgo(0.5) },
       { externalId: "msg:C1:2", stream: "messages", kind: "message", title: `#team-${team}`, body: "Standup moved to 10:15 tomorrow because of the all-hands.", author: "Jordan", occurredAt: hoursAgo(4) },
+      { externalId: "msg:C1:3", stream: "messages", kind: "message", title: `#team-${team}`, body: "Northwind wants the migration dry run before their launch. Can the ingest pipeline handle 2x volume?", author: "Priya", occurredAt: hoursAgo(3) },
       { externalId: "dm:D1:1", stream: "dms", kind: "message", title: "DM with Maya", body: "Happy to pair on your first PR tomorrow. 2pm work?", author: "Maya", occurredAt: hoursAgo(1) },
       { externalId: "msg:C2:1", stream: "messages", kind: "message", title: "#announcements", body: "Q1 planning docs are due Friday. Template is in Notion.", author: "Ops", occurredAt: hoursAgo(28) },
     ];

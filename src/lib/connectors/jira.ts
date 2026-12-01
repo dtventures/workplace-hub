@@ -48,6 +48,7 @@ export const jira: ConnectorDefinition = {
           body: [i.fields.project?.name, i.fields.status?.name].filter(Boolean).join(" · "),
           url: `${site.url}/browse/${i.key}`,
           occurredAt: i.fields.updated,
+          refs: { project: i.fields.project?.name, status: i.fields.status?.name, assignee: "me" },
         });
     }
     return items;
@@ -57,7 +58,7 @@ export const jira: ConnectorDefinition = {
     return {
       accountLabel: "acme.atlassian.net",
       items: [
-        { externalId: "1", stream: "issues", kind: "issue", title: "OPS-412 Request laptop & access badges", body: "IT Ops · In progress", url: "https://atlassian.net", occurredAt: hoursAgo(8) },
+        { externalId: "1", stream: "issues", kind: "issue", title: "OPS-412 Request laptop & access badges", body: "IT Ops · In progress", url: "https://atlassian.net", occurredAt: hoursAgo(8), refs: { project: "IT Ops", status: "In progress", assignee: "me" } },
       ],
     };
   },

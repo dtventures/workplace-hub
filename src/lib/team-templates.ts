@@ -39,7 +39,7 @@ const standup: TemplateSkill = {
   instructions:
     "# Standup summary\n\n1. Read the requester's context from the last 24 hours (people/<them>/work, teams/<team>/conversations).\n2. List what moved: merged, shipped, closed, decided.\n3. List what's blocked and who can unblock it.\n4. Keep it under 120 words. Link every item.",
   triggers: ["standup summary", "what did I do yesterday", "daily update"],
-  tools: ["hub.search"],
+  tools: ["memory.search"],
 };
 
 const meetingPrep: TemplateSkill = {
@@ -48,7 +48,7 @@ const meetingPrep: TemplateSkill = {
   instructions:
     "# Meeting prep\n\n1. Find the meeting in the requester's calendar.\n2. Pull related docs, threads and open issues mentioning the attendees or topic.\n3. Write a brief: purpose, what's changed since last time, open questions, suggested asks.\n4. Save it to people/<them>/docs/meeting-prep.",
   triggers: ["prep for my meeting", "brief me before", "meeting prep"],
-  tools: ["hub.search", "web.search", "hub.save"],
+  tools: ["memory.search", "web.search", "memory.save"],
 };
 
 export const TEMPLATES: TeamTemplate[] = [
@@ -96,7 +96,7 @@ export const TEMPLATES: TeamTemplate[] = [
         instructions:
           "# Account research\n\n1. Summarise the company: what they do, size, recent news.\n2. Find any past conversations with them in the hub.\n3. Suggest three discovery questions.\n4. Save to teams/<team>/knowledge/accounts/<company>.",
         triggers: ["research this account", "research the company", "who is this lead"],
-        tools: ["web.search", "web.scrape", "hub.search", "hub.save"],
+        tools: ["web.search", "web.scrape", "memory.search", "memory.save"],
       },
     ],
     workflows: [

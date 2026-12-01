@@ -40,11 +40,14 @@ curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/j
   ${baseUrl}/api/v1/context \\
   -d '{"location":"teams/${team}/knowledge/runbooks","title":"How we deploy","body":"…","via":"claude-code"}'
 
+# Find anything: projects, tasks, docs, people, teams, customers (keyword + vector)
+curl -G -H "Authorization: Bearer ${shown}" ${baseUrl}/api/v1/memory/search --data-urlencode "q=northwind migration"
+
 # Before doing a task: is there a skill for it?
 curl -G -H "Authorization: Bearer ${shown}" ${baseUrl}/api/v1/skills/match \\
   --data-urlencode "task=make a slide deck for the Q1 review"
 
-# Use a built-in tool (web search, scrape, hub search, save to Drive…)
+# Use a built-in tool (web search, scrape, memory search, save to Drive…)
 curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/json" \\
   ${baseUrl}/api/v1/tools/web.search -d '{"input":{"query":"competitor pricing changes"}}'
 

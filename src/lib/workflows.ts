@@ -4,7 +4,8 @@ import { db } from "./db";
 import { describeSchedule, nextRun, type Schedule } from "./schedule";
 import { eventById } from "./events-catalog";
 import { getSkill, requestRun } from "./skills";
-import { getUser, recordEvent, teamOf, upsertEntry, type User } from "./repo";
+import { getUser, recordEvent, teamOf, type User } from "./repo";
+import { saveToMemory } from "./memory";
 
 /**
  * Workflows: a trigger plus steps.
@@ -134,13 +135,14 @@ export function runWorkflow(w: Pick<Workflow, "id" | "owner_id" | "name" | "step
         // Skill removed or paused: fall back to the owner's agent so the work isn't lost.
       }
     }
-    upsertEntry(owner, {
+    saveToMemory(owner, {
       visibility: "private",
       location: `people/${owner.handle}/inbox/workflows`,
       source: "agent",
       connectorId: "workflow",
       externalId: randomUUID(),
-      kind: "memory",
+      kind: "task",
+      refs: { status: "Todo", assignee: "me" },
       title: `${w.name}: ${input.slice(0, 120)}`,
       body: input,
       author: "Workflow",

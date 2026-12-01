@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { queryEntries, recordEvent, teamOf, upsertEntry } from "@/lib/repo";
+import { queryEntries, recordEvent, teamOf } from "@/lib/repo";
+import { saveToMemory } from "@/lib/memory";
 import { parseLocation } from "@/lib/routing";
 import { randomUUID } from "node:crypto";
 
@@ -30,10 +31,23 @@ const writeSchema = z.object({
   location: z.string().min(3).max(300),
   title: z.string().min(1).max(300),
   body: z.string().max(50_000).optional(),
-  kind: z.enum(["memory", "document", "message", "event", "issue"]).default("memory"),
+  kind: z.enum(["memory", "document", "message", "event", "issue", "task"]).default("memory"),
   url: z.url().optional(),
   external_id: z.string().max(200).optional(),
   via: z.string().max(80).optional(),
+  /** Optional hints for the ontology: { project, status, assignee, due, people, emails, customer, team }. */
+  refs: z
+    .object({
+      project: z.string().max(200).optional(),
+      status: z.string().max(60).optional(),
+      assignee: z.string().max(120).optional(),
+      due: z.string().max(40).optional(),
+      people: z.array(z.string().max(120)).max(50).optional(),
+      emails: z.array(z.email()).max(50).optional(),
+      customer: z.string().max(200).optional(),
+      team: z.string().max(120).optional(),
+    })
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -44,7 +58,7 @@ export async function POST(req: Request) {
   const route = parseLocation(parsed.data.location, { handle: user.handle, team: teamOf(user) });
   if ("error" in route) return badRequest(route.error, 403);
   const isAgent = req.headers.get("authorization")?.startsWith("Bearer ");
-  const id = upsertEntry(user, {
+  const { id } = saveToMemory(user, {
     visibility: route.visibility,
     location: route.location,
     source: isAgent ? "agent" : "person",
@@ -57,6 +71,7 @@ export async function POST(req: Request) {
     url: parsed.data.url,
     author: parsed.data.via ?? user.name,
     occurredAt: new Date().toISOString(),
+    refs: parsed.data.refs,
   });
   recordEvent(
     user,

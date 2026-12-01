@@ -8,12 +8,12 @@ import {
   recordEvent,
   setConnectionStatus,
   teamOf,
-  upsertEntryDetailed,
   type User,
 } from "./repo";
 import type { Visibility } from "./connectors/types";
 import { eventsForItem } from "./events-catalog";
 import { fireEvent } from "./workflows";
+import { pruneObjects, saveToMemory } from "./memory";
 
 /**
  * Intake: pull context from a connected tool, route each item to its location
@@ -54,7 +54,7 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
         handle: user.handle,
         team: teamOf(user),
       });
-      const saved = upsertEntryDetailed(user, {
+      const saved = saveToMemory(user, {
           visibility,
           location,
           source: "connector",
@@ -67,6 +67,7 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
           url: item.url,
           author: item.author,
           occurredAt: item.occurredAt,
+          refs: item.refs,
         });
       keep.push(saved.id);
       // New items fire event-driven workflows, except on the very first sync (that's history, not news).
@@ -75,6 +76,7 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
       routed[location] = (routed[location] ?? 0) + 1;
     }
     pruneEntries(user.id, c.id, keep);
+    pruneObjects();
     if (missing.length) {
       const msg = `Reconnect ${c.name} to grant access for: ${missing.map((s) => s.label).join(", ")}`;
       setConnectionStatus(user.id, c.id, "error", msg);

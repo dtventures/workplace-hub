@@ -1,17 +1,21 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Bot, Search, Sparkles, X } from "lucide-react";
 import { suggestWorkflows } from "@/lib/suggestions";
 import { requireUser } from "@/lib/session";
 import { env } from "@/lib/env";
 import { listApiTokens, queryEntries, teamOf, type User } from "@/lib/repo";
+import { listObjects, objectCounts, searchMemory, type MemoryObject } from "@/lib/memory";
+import { OBJECT_TYPES, TYPES, typeBySlug, type ObjectType } from "@/lib/ontology";
+import { MemoryNav } from "@/components/hub/memory/memory-nav";
+import { MemoryOverview } from "@/components/hub/memory/overview";
+import { ObjectTable } from "@/components/hub/memory/object-table";
+import { SearchResults } from "@/components/hub/memory/search-results";
 import { listSkills } from "@/lib/skills";
 import { describeTools } from "@/lib/toolbox";
 import { connectors } from "@/lib/connectors/registry";
-import { connectorSummaries } from "@/lib/connectors/summary";
 import { applyFilters, areaLabel, facetCounts, SCOPES, type Filters, type Scope } from "@/lib/facets";
-import { ConnectorCard } from "@/components/connector-card";
 import { ConnectorLogo } from "@/components/connector-logo";
-import { SharingForm } from "@/components/sharing-form";
 import { ActivityFeed } from "@/components/hub/activity-feed";
 import { EntryList } from "@/components/hub/entry-list";
 import { AgentsPanel } from "@/components/hub/agents-panel";
@@ -24,20 +28,20 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-type SP = { tab?: string; scope?: string; area?: string; source?: string; q?: string; files?: string };
+type SP = { tab?: string; db?: string; iq?: string; scope?: string; area?: string; source?: string; q?: string; files?: string };
 
 export default async function HubPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  const tab = sp.tab ?? "context";
+  const tab = sp.tab === "context" ? "memory" : (sp.tab ?? "memory");
+  if (tab === "apps") redirect("/hub/settings");
   const team = teamOf(user);
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
-      {tab === "context" && <ContextTab user={user} sp={sp} />}
+      {tab === "memory" && <MemoryTab user={user} sp={sp} />}
       {tab === "skills" && <SkillsPanel skills={listSkills(user)} viewerId={user.id} />}
       {tab === "workflows" && <WorkflowsPanel user={user} />}
       {tab === "drive" && <DrivePanel user={user} filter={sp.files} />}
-      {tab === "apps" && <ToolsTab userId={user.id} handle={user.handle} team={team} />}
       {tab === "agents" && <AgentsPanel tokens={listApiTokens(user.id)} tools={describeTools().map(({ name, title, description, ready, note }) => ({ name, title, description, ready, note }))} baseUrl={env.appUrl} handle={user.handle} team={team} />}
     </main>
   );
@@ -45,27 +49,80 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
 
 const brands = new Map(connectors.map((c) => [c.id, c]));
 
-function ContextTab({ user, sp }: { user: User; sp: SP }) {
+async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
+  const counts = objectCounts(user);
+  const items = queryEntries(user, { limit: 200 }).length;
+  const def = sp.db ? typeBySlug(sp.db) : undefined;
+  const active = sp.q ? "search" : sp.db === "items" ? "items" : def ? def.slug : "overview";
+  const suggestions = suggestWorkflows(user).length;
+  let body: React.ReactNode;
+  if (sp.q) body = <SearchResults q={sp.q} hits={await searchMemory(user, sp.q, { limit: 30 })} />;
+  else if (sp.db === "items") body = <ItemsView user={user} sp={sp} />;
+  else if (def) body = <ObjectTable type={def.type} objects={listObjects(user, { type: def.type, limit: 300 })} />;
+  else {
+    const recent = Object.fromEntries(OBJECT_TYPES.map((t) => [t, listObjects(user, { type: t, limit: 3 })])) as Record<ObjectType, MemoryObject[]>;
+    body = <MemoryOverview counts={counts} recent={recent} />;
+  }
+  const heading = sp.q ? `Results for “${sp.q}”` : sp.db === "items" ? "Everything synced" : def ? def.label : "Memory";
+  const sub = sp.q
+    ? "Projects, tasks, documents, people, teams and customers first, then the raw items they came from."
+    : sp.db === "items"
+      ? "Every item your apps and agents added, before it was organized."
+      : def
+        ? def.description
+        : "Everything your apps and agents add is organized into a few core databases, so people and agents can find it fast.";
+  return (
+    <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="lg:sticky lg:top-20 lg:self-start">
+        <MemoryNav active={active} counts={counts} items={items} />
+      </aside>
+      <div className="min-w-0 space-y-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold tracking-tight">{heading}</h1>
+            <p className="text-muted-foreground max-w-2xl text-sm">{sub}</p>
+          </div>
+          <form action="/hub" className="relative md:w-80" role="search">
+            <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
+            <Input name="q" defaultValue={sp.q} placeholder="Search memory" aria-label="Search memory" className="bg-background pl-8" />
+          </form>
+        </div>
+        {!sp.q && !sp.db && suggestions > 0 && (
+          <Link href="/hub?tab=workflows" className="bg-card hover:bg-accent/50 flex items-center gap-3 rounded-xl border p-4 text-sm transition-colors" data-testid="suggestion-banner">
+            <Sparkles className="size-4 shrink-0" />
+            <span className="flex-1">
+              <span className="font-medium">{suggestions} workflow{suggestions === 1 ? "" : "s"} suggested for you</span>
+              <span className="text-muted-foreground block text-xs">Based on your team, your calendar and how you work</span>
+            </span>
+          </Link>
+        )}
+        {def || sp.q ? <Card><CardContent>{body}</CardContent></Card> : body}
+        {!sp.q && !sp.db && <ActivityFeed />}
+      </div>
+    </div>
+  );
+}
+
+
+function ItemsView({ user, sp }: { user: User; sp: SP }) {
   const filters: Filters = {
     scope: (["all", "private", "team", "org"].includes(sp.scope ?? "") ? sp.scope : "all") as Scope,
     area: sp.area || undefined,
     source: sp.source || undefined,
-    q: sp.q || undefined,
+    q: sp.iq || undefined,
   };
   const all = queryEntries(user, { limit: 200 });
   const shown = applyFilters(all, filters);
   const counts = facetCounts(all, filters);
-  const suggestions = suggestWorkflows(user).length;
 
   const href = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch };
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ db: "items" });
     if (next.scope && next.scope !== "all") qs.set("scope", next.scope);
     if (next.area) qs.set("area", next.area);
     if (next.source) qs.set("source", next.source);
-    if (next.q) qs.set("q", next.q);
-    const s = qs.toString();
-    return s ? `/hub?${s}` : "/hub";
+    if (next.q) qs.set("iq", next.q);
+    return `/hub?${qs.toString()}`;
   };
 
   const areas = Object.entries(counts.area).sort((a, b) => b[1] - a[1]);
@@ -73,7 +130,6 @@ function ContextTab({ user, sp }: { user: User; sp: SP }) {
   const anyFilter = filters.area || filters.source || filters.q || filters.scope !== "all";
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Card className="gap-4">
         <CardHeader className="gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -94,11 +150,12 @@ function ContextTab({ user, sp }: { user: User; sp: SP }) {
               ))}
             </div>
             <form className="relative sm:w-64" action="/hub">
+              <input type="hidden" name="db" value="items" />
               {filters.scope !== "all" && <input type="hidden" name="scope" value={filters.scope} />}
               {filters.area && <input type="hidden" name="area" value={filters.area} />}
               {filters.source && <input type="hidden" name="source" value={filters.source} />}
               <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
-              <Input name="q" defaultValue={filters.q} placeholder="Search context" className="pl-8" />
+              <Input name="iq" defaultValue={filters.q} placeholder="Filter items" className="pl-8" />
             </form>
           </div>
 
@@ -123,7 +180,7 @@ function ContextTab({ user, sp }: { user: User; sp: SP }) {
               );
             })}
             {anyFilter && (
-              <Link href="/hub" className="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 text-xs">
+              <Link href="/hub?db=items" className="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 text-xs">
                 <X className="size-3" /> Clear
               </Link>
             )}
@@ -133,19 +190,6 @@ function ContextTab({ user, sp }: { user: User; sp: SP }) {
           <EntryList entries={shown} viewerId={user.id} />
         </CardContent>
       </Card>
-      <aside className="space-y-4">
-        {suggestions > 0 && (
-          <Link href="/hub?tab=workflows" className="bg-card hover:bg-accent/50 flex items-center gap-3 rounded-xl border p-4 text-sm transition-colors" data-testid="suggestion-banner">
-            <Sparkles className="size-4 shrink-0" />
-            <span className="flex-1">
-              <span className="font-medium">{suggestions} workflow{suggestions === 1 ? "" : "s"} suggested for you</span>
-              <span className="text-muted-foreground block text-xs">Based on your team, your calendar and how you work</span>
-            </span>
-          </Link>
-        )}
-        <ActivityFeed />
-      </aside>
-    </div>
   );
 }
 
@@ -161,28 +205,5 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
     >
       {children}
     </Link>
-  );
-}
-
-function ToolsTab({ userId, handle, team }: { userId: string; handle: string; team: string }) {
-  const all = connectorSummaries(userId);
-  const connected = all.filter((c) => c.connection);
-  return (
-    <div className="space-y-8">
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Connected apps</h2>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {all.map((c) => (
-            <ConnectorCard key={c.id} c={c} returnTo="/hub?tab=apps" />
-          ))}
-        </div>
-      </section>
-      {connected.length > 0 && (
-        <section className="max-w-3xl space-y-3">
-          <h2 className="text-lg font-semibold">Sharing</h2>
-          <SharingForm connectors={connected} handle={handle} team={team} mode="hub" />
-        </section>
-      )}
-    </div>
   );
 }

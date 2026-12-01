@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Boxes } from "lucide-react";
+import { Boxes, Settings } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/session";
 import { recentEvents } from "@/lib/repo";
 import { ReturnToast } from "@/components/return-toast";
@@ -36,6 +37,11 @@ export default async function HubLayout({ children }: { children: React.ReactNod
               <div className="hidden md:block">
                 <PresenceStack />
               </div>
+              <Button variant="ghost" size="icon" asChild>
+                <Link href="/hub/settings" aria-label="Settings" title="Settings">
+                  <Settings />
+                </Link>
+              </Button>
               <UserMenu user={user} />
             </div>
           </div>

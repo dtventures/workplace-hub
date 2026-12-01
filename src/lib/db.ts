@@ -185,7 +185,52 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX files_owner ON files(owner_id, created_at DESC);`,
   `-- Toolbox tools (web.search, web.scrape, …) each skill is allowed to call.
-   ALTER TABLE skills ADD COLUMN tools TEXT NOT NULL DEFAULT '[]';`
+   ALTER TABLE skills ADD COLUMN tools TEXT NOT NULL DEFAULT '[]';`,
+  `-- Memory ontology: typed objects (projects, tasks, documents, people, teams, customers) mapped
+   -- from entries, the relations between them, and a vector index over entries and objects.
+   CREATE TABLE objects (
+     id TEXT PRIMARY KEY,
+     type TEXT NOT NULL CHECK (type IN ('project','task','document','person','team','customer')),
+     -- Identity within its type (email, domain, slug, or the source entry for records).
+     key TEXT NOT NULL,
+     title TEXT NOT NULL,
+     props TEXT NOT NULL DEFAULT '{}',
+     -- 'org' for directory objects everyone may see (people and teams from the user list).
+     -- Otherwise NULL: visible only through an entry the viewer can read.
+     base_visibility TEXT CHECK (base_visibility IN ('org')),
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE (type, key)
+   );
+   CREATE INDEX objects_type ON objects(type, updated_at DESC);
+   -- Which entries an object came from ('record': the entry is the object, 'mention': it names it).
+   CREATE TABLE entry_objects (
+     entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+     object_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+     role TEXT NOT NULL CHECK (role IN ('record','mention')),
+     PRIMARY KEY (entry_id, object_id, role)
+   );
+   CREATE INDEX entry_objects_object ON entry_objects(object_id);
+   -- Typed relations. entry_id is the evidence; NULL means a directory fact visible to everyone.
+   CREATE TABLE links (
+     id INTEGER PRIMARY KEY,
+     from_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+     rel TEXT NOT NULL,
+     to_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+     entry_id TEXT REFERENCES entries(id) ON DELETE CASCADE,
+     UNIQUE (from_id, rel, to_id, entry_id)
+   );
+   CREATE INDEX links_from ON links(from_id);
+   CREATE INDEX links_to ON links(to_id);
+   -- Vectors for entries ('entry:<id>') and objects ('object:<id>'), one row per model.
+   CREATE TABLE embeddings (
+     ref TEXT NOT NULL,
+     model TEXT NOT NULL,
+     vec BLOB NOT NULL,
+     text_hash TEXT NOT NULL,
+     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+     PRIMARY KEY (ref, model)
+   );`
 ];
 
 function open(): DatabaseSync {

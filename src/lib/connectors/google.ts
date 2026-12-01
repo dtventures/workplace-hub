@@ -1,7 +1,7 @@
 import type { ConnectorDefinition, ContextItemInput } from "./types";
 import { api, hoursAgo, hoursAhead } from "./http";
 
-type CalEvent = { id: string; summary?: string; description?: string; htmlLink?: string; start: { dateTime?: string; date?: string }; organizer?: { email?: string } };
+type CalEvent = { id: string; summary?: string; description?: string; htmlLink?: string; start: { dateTime?: string; date?: string }; organizer?: { email?: string }; attendees?: { email?: string; displayName?: string }[] };
 type DriveFile = { id: string; name: string; mimeType: string; webViewLink?: string; modifiedTime: string; lastModifyingUser?: { displayName?: string } };
 
 export const google: ConnectorDefinition = {
@@ -56,6 +56,7 @@ export const google: ConnectorDefinition = {
           url: e.htmlLink,
           author: e.organizer?.email,
           occurredAt: new Date(e.start.dateTime || e.start.date || Date.now()).toISOString(),
+          refs: { emails: (e.attendees ?? []).map((a) => a.email).filter((x): x is string => !!x).slice(0, 30) },
         });
     }
     if (streams.includes("drive")) {
@@ -84,8 +85,10 @@ export const google: ConnectorDefinition = {
       { externalId: "event:1", stream: "calendar", kind: "event", title: "New joiner welcome session", body: "Intro to the company, tools and rituals.", occurredAt: hoursAhead(18), author: "people@acme.com" },
       { externalId: "event:2", stream: "calendar", kind: "event", title: `1:1 with your manager`, body: "First-week check-in", occurredAt: hoursAhead(26) },
       { externalId: "event:3", stream: "calendar", kind: "event", title: `${profile.team || "Team"} weekly planning`, occurredAt: hoursAhead(50) },
+      { externalId: "event:4", stream: "calendar", kind: "event", title: "Northwind kickoff", body: "Scope the data migration and agree on the launch date.", occurredAt: hoursAhead(30), refs: { emails: ["dana@northwind.com", "lee@northwind.com", profile.email] } },
       { externalId: "file:1", stream: "drive", kind: "document", title: "Engineering onboarding checklist", url: "https://docs.google.com", author: "Priya", occurredAt: hoursAgo(6) },
       { externalId: "file:2", stream: "drive", kind: "file", title: "Org chart 2026", url: "https://docs.google.com", author: "People team", occurredAt: hoursAgo(72) },
+      { externalId: "file:3", stream: "drive", kind: "document", title: "Northwind migration plan", body: "Phased cut-over of Northwind's data to the ingest service.", url: "https://docs.google.com", author: "Priya", occurredAt: hoursAgo(12), refs: { customer: "Northwind", project: "Ingest pipeline" } },
     ];
     return { accountLabel: profile.email, items: all.filter((i) => streams.includes(i.stream)) };
   },

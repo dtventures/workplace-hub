@@ -264,7 +264,7 @@ export function upsertEntryDetailed(owner: User, e: EntryInput): { id: string; c
        ON CONFLICT (owner_id, connector_id, external_id) DO UPDATE SET
          team = excluded.team, visibility = excluded.visibility, location = excluded.location, kind = excluded.kind,
          title = excluded.title, body = excluded.body, url = excluded.url, author = excluded.author,
-         occurred_at = excluded.occurred_at, updated_at = datetime('now')
+         occurred_at = excluded.occurred_at, meta = excluded.meta, updated_at = datetime('now')
        RETURNING id`
     )
     .get(
