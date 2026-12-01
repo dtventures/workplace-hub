@@ -31,7 +31,8 @@ export function ProfileForm({ defaults, mode = "onboarding" }: { defaults: { nam
       </div>
       {state?.error && <p className="text-destructive text-sm sm:col-span-2">{state.error}</p>}
       {state?.ok && <p className="text-sm text-emerald-600 sm:col-span-2">{state.ok}</p>}
-      <div className="flex justify-end sm:col-span-2">
+      <div className={mode === "onboarding" ? "step-actions" : "flex justify-end sm:col-span-2"}>
+        {mode === "onboarding" && <span />}
         <Button type="submit" disabled={pending}>
           {pending && <Loader2 className="animate-spin" />}
           {mode === "settings" ? "Save profile" : "Continue"}

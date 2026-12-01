@@ -127,7 +127,9 @@
 @layer components {
   /* Onboarding step buttons stay on screen, so nobody has to scroll to continue. */
   .step-actions {
-    @apply bg-background/85 sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-2 border-t px-4 py-3 backdrop-blur;
+    /* Fixed to the bottom of the screen on every step: Back on the left, the next step on the right. */
+    @apply bg-background/90 fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t py-3 backdrop-blur;
+    padding-inline: max(1rem, calc((100vw - 56rem) / 2 + 1rem));
     padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   }
   .doc-prose {
