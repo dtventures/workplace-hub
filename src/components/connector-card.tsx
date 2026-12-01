@@ -1,0 +1,107 @@
+"use client";
+
+import { useTransition } from "react";
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Unplug } from "lucide-react";
+import { toast } from "sonner";
+import { disconnect, syncNow } from "@/app/actions";
+import { ConnectorLogo } from "@/components/connector-logo";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { ConnectorSummary } from "@/lib/connectors/summary";
+
+export function ConnectorCard({ c, returnTo }: { c: ConnectorSummary; returnTo: string }) {
+  const [pending, start] = useTransition();
+  const conn = c.connection;
+
+  return (
+    <Card className="gap-4" data-connector={c.id}>
+      <CardHeader className="flex items-start gap-3">
+        <ConnectorLogo brand={c.brand} />
+        <div className="grid gap-1">
+          <CardTitle className="flex items-center gap-2">{c.name}</CardTitle>
+          <CardDescription>{c.description}</CardDescription>
+        </div>
+        <CardAction>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Badge variant={c.mode === "live" ? "secondary" : "outline"}>{c.mode === "live" ? "OAuth" : "Demo"}</Badge>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-60">
+              {c.mode === "live"
+                ? "Connects through the provider's real OAuth flow."
+                : `No ${c.envPrefix}_CLIENT_ID / ${c.envPrefix}_CLIENT_SECRET set, so this uses a simulated consent screen and sample data.`}
+            </TooltipContent>
+          </Tooltip>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="text-sm">
+        {conn ? (
+          <div className="flex items-center gap-2">
+            {conn.status === "error" ? (
+              <AlertCircle className="text-destructive size-4" />
+            ) : conn.status === "syncing" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="size-4 text-emerald-600" />
+            )}
+            <span className="truncate">
+              {conn.status === "error" ? (
+                <span className="text-destructive">{conn.last_error}</span>
+              ) : (
+                <>
+                  <span className="font-medium">{conn.account_label}</span>
+                  <span className="text-muted-foreground"> · {c.entryCount} items in the hub</span>
+                </>
+              )}
+            </span>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">
+            Shares: {c.streams.map((s) => s.label.toLowerCase()).join(", ")}
+          </p>
+        )}
+      </CardContent>
+      <CardFooter className="mt-auto gap-2">
+        {conn ? (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const res = await syncNow(c.id);
+                  if (res?.error) toast.error(res.error);
+                  else toast.success(`${c.name}: ${res?.ok}`);
+                })
+              }
+            >
+              {pending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              Sync
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  await disconnect(c.id);
+                  toast(`${c.name} disconnected and its items removed`);
+                })
+              }
+            >
+              <Unplug />
+              Disconnect
+            </Button>
+          </>
+        ) : (
+          <Button asChild size="sm">
+            <a href={`/api/oauth/start/${c.id}?returnTo=${encodeURIComponent(returnTo)}`}>Connect {c.name}</a>
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
+  );
+}

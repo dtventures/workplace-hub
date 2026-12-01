@@ -1,0 +1,64 @@
+import type { ConnectorDefinition, ContextItemInput } from "./types";
+import { api, hoursAgo } from "./http";
+
+type Site = { id: string; name: string; url: string };
+type JiraIssue = { id: string; key: string; fields: { summary: string; updated: string; status?: { name: string }; project?: { name: string } } };
+
+export const jira: ConnectorDefinition = {
+  id: "jira",
+  name: "Jira",
+  category: "Planning",
+  description: "Jira issues assigned to you, via Atlassian Cloud.",
+  brand: { color: "#0052CC", monogram: "Ji" },
+  envPrefix: "ATLASSIAN",
+  docsUrl: "https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/",
+  oauth: {
+    authorizeUrl: "https://auth.atlassian.com/authorize",
+    tokenUrl: "https://auth.atlassian.com/oauth/token",
+    scopes: ["read:jira-work", "read:jira-user", "offline_access"],
+    scopeSeparator: " ",
+    bodyFormat: "json",
+    extraAuthorizeParams: { audience: "api.atlassian.com", prompt: "consent" },
+  },
+  streams: [{ id: "issues", label: "Assigned issues", description: "Unresolved issues assigned to you", defaultEnabled: true, area: "work", defaultVisibility: "private" }],
+  async fetchAccountLabel(token) {
+    const sites = await api<Site[]>("https://api.atlassian.com/oauth/token/accessible-resources", token);
+    return sites.map((s) => s.name).join(", ") || "Atlassian";
+  },
+  async fetchContext(token, { streams }) {
+    if (!streams.includes("issues")) return [];
+    const sites = await api<Site[]>("https://api.atlassian.com/oauth/token/accessible-resources", token);
+    const items: ContextItemInput[] = [];
+    for (const site of sites.slice(0, 3)) {
+      const qs = new URLSearchParams({
+        jql: "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
+        fields: "summary,updated,status,project",
+        maxResults: "30",
+      });
+      const { issues } = await api<{ issues: JiraIssue[] }>(
+        `https://api.atlassian.com/ex/jira/${site.id}/rest/api/3/search/jql?${qs}`,
+        token
+      );
+      for (const i of issues)
+        items.push({
+          externalId: `${site.id}:${i.id}`,
+          stream: "issues",
+          kind: "issue",
+          title: `${i.key} ${i.fields.summary}`,
+          body: [i.fields.project?.name, i.fields.status?.name].filter(Boolean).join(" · "),
+          url: `${site.url}/browse/${i.key}`,
+          occurredAt: i.fields.updated,
+        });
+    }
+    return items;
+  },
+  mock(_profile, { streams }) {
+    if (!streams.includes("issues")) return { accountLabel: "acme.atlassian.net", items: [] };
+    return {
+      accountLabel: "acme.atlassian.net",
+      items: [
+        { externalId: "1", stream: "issues", kind: "issue", title: "OPS-412 Request laptop & access badges", body: "IT Ops · In progress", url: "https://atlassian.net", occurredAt: hoursAgo(8) },
+      ],
+    };
+  },
+};
