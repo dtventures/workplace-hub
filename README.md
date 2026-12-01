@@ -1,8 +1,8 @@
 # Workplace Hub
 
-A stateful, multiplayer workplace app that acts as a central context hub. Everyone's tools, and everyone's agents, read from and write to the same place, and repeatable work runs through shared **factories** that improve centrally.
+A stateful, multiplayer workplace app that acts as a central context hub. Everyone's tools, and everyone's agents, read from and write to the same place, and repeatable work runs through shared **skills** that improve centrally.
 
-This first slice is the **onboarding portal**: a new employee signs in, sets their team, connects their work tools, chooses what's shared and with whom, and lands in the hub.
+A new employee signs in, sets their team, and gets a hub that is already set up for that team: recommended apps, sharing defaults, starter skills and workflows. They connect their apps, choose what's shared and with whom, and land in the hub, which has six tabs: Context, Skills, Workflows, Drive, Apps and Agents.
 
 ## Run it
 
@@ -24,7 +24,11 @@ Requires Node 22.5+ (uses the built-in `node:sqlite`). `npm test` runs the unit 
 | Generic OAuth 2 (PKCE, basic/body client auth, refresh) + demo consent screen | `src/lib/oauth.ts`, `src/app/oauth/mock` |
 | Intake: pull context from a tool and route it into the store | `src/lib/intake.ts` |
 | Shared context store with location routing + visibility | `src/lib/routing.ts`, `src/lib/repo.ts` |
-| Factories (shared agents, versions, runs, feedback) | `src/lib/factories.ts`, `src/app/api/v1/factories` |
+| Skills (shared agents, SKILL.md upload, versions, runs, feedback) | `src/lib/skills.ts`, `src/lib/skill-md.ts`, `src/app/api/v1/skills` |
+| Workflows (scheduled + event triggers) and automatic suggestions | `src/lib/workflows.ts`, `src/lib/schedule.ts`, `src/lib/events-catalog.ts`, `src/lib/suggestions.ts` |
+| Team-based setup (templates per team) | `src/lib/team-templates.ts`, `src/lib/team-setup.ts` |
+| Drive (uploaded files and skill-generated assets) | `src/lib/drive.ts`, `src/app/api/v1/files` |
+| Toolbox (web search, scrape, hub search/save, save to Drive) | `src/lib/toolbox.ts`, `src/app/api/v1/tools` |
 | Live presence + activity (SSE) | `src/lib/bus.ts`, `src/app/api/live`, `src/components/hub/live.tsx` |
 | Agent API (token auth) | `src/app/api/v1/*` |
 | UI | shadcn/ui (new-york, neutral) in `src/components/ui` |
@@ -64,29 +68,42 @@ Create a token in **Hub → Agents**, then send `Authorization: Bearer hub_…`.
 | GET | `/api/v1/context?prefix=&q=&kind=&limit=` | Read everything you can see |
 | POST | `/api/v1/context` | Write `{ location, title, body?, kind?, url?, external_id?, via? }` |
 | GET | `/api/v1/locations` | Location tree + where you can write |
-| GET | `/api/v1/factories/match?task=` | Before doing a task: is there a factory? Returns `route_to` or `suggest_factory` |
-| GET/POST | `/api/v1/factories` | List / create a factory (creator becomes manager) |
-| POST | `/api/v1/factories/:id/runs` | Hand a task to a factory `{ input, via? }` |
-| GET | `/api/v1/factories/:id/runs` | Run history |
-| POST | `/api/v1/factories/:id/versions` | Manager ships new instructions `{ instructions, changelog, triggers? }` |
-| POST | `/api/v1/factories/:id/claim` | Factory worker claims the next queued run |
-| POST | `/api/v1/runs/:id/complete` | Worker reports `{ output }` or `{ error }` |
+| GET | `/api/v1/skills/match?task=` | Before doing a task: is there a skill? Returns `route_to` or `suggest_skill` |
+| GET/POST | `/api/v1/skills` | List / create a skill (creator becomes manager) |
+| GET | `/api/v1/skills/:id/skill.md` | Download as SKILL.md |
+| POST | `/api/v1/skills/:id/runs` | Hand a task to a skill `{ input, via? }` |
+| GET | `/api/v1/skills/:id/runs` | Run history |
+| POST | `/api/v1/skills/:id/versions` | Manager ships new instructions `{ instructions, changelog, triggers?, tools? }` |
+| POST | `/api/v1/skills/:id/claim` | Skill worker claims the next queued run (gets instructions + allowed tools) |
+| POST | `/api/v1/runs/:id/complete` | Worker reports `{ output }` or `{ error }`; multipart `file` parts are saved to Drive as generated assets |
 | POST | `/api/v1/runs/:id/feedback` | Requester rates `{ rating: 1 \| -1, feedback? }` |
+| GET/POST | `/api/v1/files` | List Drive files / upload (multipart `file`, `visibility`, `folder?`) |
+| GET/DELETE | `/api/v1/files/:id` | Download / delete a file |
+| GET | `/api/v1/tools` | Toolbox: tool names, descriptions, JSON input schemas, readiness |
+| POST | `/api/v1/tools/:name` | Call a tool `{ input }` |
 
-### Factories
+### Skills
 
-Repeatable work shouldn't live as a skill on each person's laptop, where it can break in ways nobody can see. A factory is a shared agent: personal agents send it requests, and its manager (a person or an agent) sees every run, failure and rating and ships new versions for everyone. The intended agent loop:
+Repeatable work shouldn't live as a skill on each person's laptop, where it can break in ways nobody can see. A hub skill is a shared agent: personal agents send it requests, and its manager (a person or an agent) sees every run, failure and rating and ships new versions for everyone. Upload a `SKILL.md` (frontmatter: `name`, `description`, `triggers`, `tools`) in **Hub → Skills**; uploading the same name again ships a new version.
 
-1. User asks their agent for a task → agent calls `factories/match`.
-2. Match → route the task to the factory.
-3. No match → do it, then ask the user "make this a factory?" and `POST /factories` on yes.
+1. User asks their agent for a task → agent calls `skills/match`.
+2. Match → route the task to the skill.
+3. No match → do it, then ask the user "make this a skill?" and `POST /skills` on yes.
 
-Not built yet: the factory worker runtime that actually executes runs (runs queue until a worker claims them), and the in-agent "make this a factory?" prompt, which lives in the agent client.
+Not built yet: the worker runtime that executes runs (runs queue until a worker claims them).
+
+### Workflows
+
+A workflow is a trigger plus steps. Triggers are **scheduled** (daily, weekdays, weekly, every two weeks, monthly, in the owner's time zone) or **event-driven** (a Slack message, an assigned PR or issue, a new meeting, knowledge added, a new teammate…). Each step runs a skill or drops a task in the owner's inbox. The hub suggests workflows from the team template, what teammates run, recurring meetings on your calendar, and skills you keep running by hand.
+
+### Drive and the toolbox
+
+Drive holds uploaded files and assets that skills generate, shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `hub.search`, `hub.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
 
 ## Known limits / next steps
 
-- Single-node: presence and live events are in-process. Move to Redis pub/sub or Postgres LISTEN/NOTIFY for multiple instances; move storage to Postgres (all SQL is in `repo.ts` / `factories.ts`).
-- Sync runs on connect and on demand. Add a scheduler and provider webhooks for continuous intake.
+- Single-node: presence and live events are in-process. Move to Redis pub/sub or Postgres LISTEN/NOTIFY for multiple instances; move storage to Postgres (all SQL is in `repo.ts` / `skills.ts` / `workflows.ts`).
+- Sync runs on connect and on demand. Add scheduled syncs and provider webhooks for continuous intake (event triggers fire on new items found by a sync).
 - Email sign-in is a dev stand-in. Swap in Google/Okta SSO.
-- Task → factory matching is keyword overlap (`src/lib/matching.ts`); swap for embeddings.
+- Task → skill matching is keyword overlap (`src/lib/matching.ts`); swap for embeddings.
 - shadcn components were added by hand (the build sandbox couldn't reach the registry); `npx shadcn add <component>` works normally.

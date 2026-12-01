@@ -17,6 +17,7 @@ export interface User {
   role: string | null;
   team: string | null;
   onboarded_at: string | null;
+  timezone: string | null;
   created_at: string;
 }
 
@@ -38,8 +39,14 @@ export function upsertUserByEmail(email: string, name: string): User {
   return getUser(id)!;
 }
 
-export function updateProfile(id: string, p: { name: string; role: string; team: string }) {
-  db.prepare("UPDATE users SET name = ?, role = ?, team = ? WHERE id = ?").run(p.name, p.role, p.team, id);
+export function updateProfile(id: string, p: { name: string; role: string; team: string; timezone?: string }) {
+  db.prepare("UPDATE users SET name = ?, role = ?, team = ?, timezone = COALESCE(?, timezone) WHERE id = ?").run(
+    p.name,
+    p.role,
+    p.team,
+    p.timezone ?? null,
+    id
+  );
 }
 
 export function markOnboarded(id: string) {
@@ -239,6 +246,16 @@ export interface EntryInput {
 
 /** Idempotent on (owner, connector, external id) so re-syncs update in place. */
 export function upsertEntry(owner: User, e: EntryInput): string {
+  return upsertEntryDetailed(owner, e).id;
+}
+
+/** Like upsertEntry, but also says whether the item is new (used to fire event-driven workflows). */
+export function upsertEntryDetailed(owner: User, e: EntryInput): { id: string; created: boolean } {
+  const before = e.externalId
+    ? (db.prepare("SELECT id FROM entries WHERE owner_id = ? AND connector_id IS ? AND external_id = ?").get(owner.id, e.connectorId ?? null, e.externalId) as
+        | { id: string }
+        | undefined)
+    : undefined;
   const id = randomUUID();
   const row = db
     .prepare(
@@ -268,7 +285,7 @@ export function upsertEntry(owner: User, e: EntryInput): string {
       e.occurredAt,
       JSON.stringify(e.meta ?? {})
     ) as { id: string };
-  return row.id;
+  return { id: row.id, created: !before };
 }
 
 /** Remove connector entries that weren't seen in the latest sync of the given streams. */

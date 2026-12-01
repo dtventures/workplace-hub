@@ -6,6 +6,7 @@ export const env = {
   appSecret: process.env.APP_SECRET || DEV_SECRET,
   appUrl: (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, ""),
   databasePath: process.env.DATABASE_PATH || "./data/hub.db",
+  filesPath: process.env.FILES_PATH || "./data/files",
   isProd: process.env.NODE_ENV === "production",
 };
 

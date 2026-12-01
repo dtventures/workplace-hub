@@ -11,7 +11,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ConnectorSummary } from "@/lib/connectors/summary";
 
-export function ConnectorCard({ c, returnTo }: { c: ConnectorSummary; returnTo: string }) {
+export function ConnectorCard({ c, returnTo, hint }: { c: ConnectorSummary; returnTo: string; hint?: string }) {
   const [pending, start] = useTransition();
   const conn = c.connection;
 
@@ -59,13 +59,23 @@ export function ConnectorCard({ c, returnTo }: { c: ConnectorSummary; returnTo: 
           </div>
         ) : (
           <p className="text-muted-foreground">
-            Shares: {c.streams.map((s) => s.label.toLowerCase()).join(", ")}
+            Shares: {c.streams.filter((s) => s.defaultEnabled).map((s) => s.label.toLowerCase()).join(", ")}
+          </p>
+        )}
+        {hint && !conn && (
+          <p className="mt-2 text-xs font-medium" data-testid="hint">
+            {hint}
           </p>
         )}
       </CardContent>
       <CardFooter className="mt-auto gap-2">
         {conn ? (
           <>
+            {conn.status === "error" && (
+              <Button asChild size="sm">
+                <a href={`/api/oauth/start/${c.id}?returnTo=${encodeURIComponent(returnTo)}`}>Reconnect</a>
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

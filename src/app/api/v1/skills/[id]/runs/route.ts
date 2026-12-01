@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { listRuns, requestRun } from "@/lib/factories";
+import { listRuns, requestRun } from "@/lib/skills";
 
 export const dynamic = "force-dynamic";
 
-/** POST: a personal agent hands a task to the factory. GET: run history (for managers/debugging). */
+/** POST: a personal agent hands a task to the skill. GET: run history (for managers/debugging). */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await apiUser(req);
   if (!user) return unauthorized();

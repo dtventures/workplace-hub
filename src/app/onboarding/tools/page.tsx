@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { connectorSummaries } from "@/lib/connectors/summary";
+import { recommendedTools } from "@/lib/team-setup";
+import { templateFor } from "@/lib/team-templates";
 import { ConnectorCard } from "@/components/connector-card";
 import { ReturnToast } from "@/components/return-toast";
 import { Button } from "@/components/ui/button";
@@ -12,7 +14,21 @@ export default async function ToolsStep() {
   const user = await requireUser();
   const all = connectorSummaries(user.id);
   const connected = all.filter((c) => c.connection).length;
-  const categories = [...new Set(all.map((c) => c.category))];
+  const template = templateFor(user.team);
+  const recs = new Map(recommendedTools(user).map((r) => [r.connectorId, r]));
+  const hint = (id: string) => {
+    const r = recs.get(id);
+    if (!r) return undefined;
+    return r.teammates ? `${r.teammates} teammate${r.teammates === 1 ? " uses" : "s use"} this` : `Recommended for ${template.label}`;
+  };
+  const recommended = all.filter((c) => recs.has(c.id)).sort((a, b) => [...recs.keys()].indexOf(a.id) - [...recs.keys()].indexOf(b.id));
+  const others = all.filter((c) => !recs.has(c.id));
+  const nextUnconnected = recommended.filter((c) => !c.connection).map((c) => c.id);
+  // Chain the OAuth flows: each one returns to the next start URL.
+  const connectAllHref = nextUnconnected.reduceRight(
+    (ret, id) => `/api/oauth/start/${id}?returnTo=${encodeURIComponent(ret)}`,
+    "/onboarding/tools"
+  );
 
   return (
     <div className="space-y-6">
@@ -32,18 +48,37 @@ export default async function ToolsStep() {
         </div>
       </div>
 
-      {categories.map((cat) => (
-        <section key={cat} className="space-y-3">
-          <h2 className="text-muted-foreground text-sm font-medium">{cat}</h2>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-medium">Recommended for your team</h2>
+            <p className="text-muted-foreground text-sm">
+              Based on the {template.label} template and what your teammates already use.
+            </p>
+          </div>
+          {nextUnconnected.length > 1 && (
+            <Button asChild variant="outline" size="sm">
+              <a href={connectAllHref}>Connect all {nextUnconnected.length}</a>
+            </Button>
+          )}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {recommended.map((c) => (
+            <ConnectorCard key={c.id} c={c} returnTo="/onboarding/tools" hint={hint(c.id)} />
+          ))}
+        </div>
+      </section>
+
+      {others.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-muted-foreground text-sm font-medium">More tools</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            {all
-              .filter((c) => c.category === cat)
-              .map((c) => (
-                <ConnectorCard key={c.id} c={c} returnTo="/onboarding/tools" />
-              ))}
+            {others.map((c) => (
+              <ConnectorCard key={c.id} c={c} returnTo="/onboarding/tools" />
+            ))}
           </div>
         </section>
-      ))}
+      )}
 
       <div className="flex justify-between">
         <Button variant="ghost" asChild>

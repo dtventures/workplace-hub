@@ -1,0 +1,205 @@
+import "server-only";
+import { z } from "zod";
+import { assertPublicUrl } from "./net-guard";
+import { htmlToText } from "./html-text";
+import { queryEntries, recordEvent, teamOf, upsertEntry, type User } from "./repo";
+import { parseLocation } from "./routing";
+import { matchSkills } from "./skills";
+import { saveFile } from "./drive";
+import { randomUUID } from "node:crypto";
+
+/**
+ * The toolbox: built-in tools every skill, workflow and agent can call through the hub
+ * (POST /api/v1/tools/<name>). Each runs as the calling user, with their permissions.
+ */
+export interface ToolDef<S extends z.ZodType = z.ZodType> {
+  name: string;
+  title: string;
+  description: string;
+  input: S;
+  /** Shown in the UI when a provider key is missing. */
+  status?: () => { ready: boolean; note: string };
+  run(user: User, input: z.infer<S>): Promise<unknown>;
+}
+
+const def = <S extends z.ZodType>(d: ToolDef<S>) => d;
+
+const SEARCH_PROVIDERS = [
+  { env: "EXA_API_KEY", name: "Exa" },
+  { env: "TAVILY_API_KEY", name: "Tavily" },
+  { env: "BRAVE_SEARCH_API_KEY", name: "Brave" },
+] as const;
+
+const searchProvider = () => SEARCH_PROVIDERS.find((p) => process.env[p.env]);
+
+type Result = { title: string; url: string; snippet: string };
+
+async function webSearch(query: string, limit: number): Promise<{ provider: string; results: Result[] }> {
+  const p = searchProvider();
+  if (!p) {
+    return {
+      provider: "demo",
+      results: [
+        { title: `Sample result for "${query}"`, url: "https://example.com/", snippet: "Set EXA_API_KEY, TAVILY_API_KEY or BRAVE_SEARCH_API_KEY for real results." },
+      ],
+    };
+  }
+  const key = process.env[p.env]!;
+  if (p.name === "Exa") {
+    const r = await fetch("https://api.exa.ai/search", {
+      method: "POST",
+      headers: { "x-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, numResults: limit, contents: { text: { maxCharacters: 400 } } }),
+    });
+    if (!r.ok) throw new Error(`Exa ${r.status}`);
+    const d = (await r.json()) as { results: { title: string; url: string; text?: string }[] };
+    return { provider: "Exa", results: d.results.map((x) => ({ title: x.title, url: x.url, snippet: x.text ?? "" })) };
+  }
+  if (p.name === "Tavily") {
+    const r = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, max_results: limit }),
+    });
+    if (!r.ok) throw new Error(`Tavily ${r.status}`);
+    const d = (await r.json()) as { results: { title: string; url: string; content: string }[] };
+    return { provider: "Tavily", results: d.results.map((x) => ({ title: x.title, url: x.url, snippet: x.content })) };
+  }
+  const r = await fetch(`https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: query, count: String(limit) })}`, {
+    headers: { "X-Subscription-Token": key, Accept: "application/json" },
+  });
+  if (!r.ok) throw new Error(`Brave ${r.status}`);
+  const d = (await r.json()) as { web?: { results: { title: string; url: string; description: string }[] } };
+  return { provider: "Brave", results: (d.web?.results ?? []).map((x) => ({ title: x.title, url: x.url, snippet: x.description })) };
+}
+
+const MAX_PAGE = 2_000_000;
+
+async function scrape(raw: string): Promise<{ url: string; title: string; text: string; truncated: boolean }> {
+  let url = await assertPublicUrl(raw);
+  let res: Response | undefined;
+  // Follow redirects by hand so every hop passes the guard.
+  for (let hop = 0; hop < 5; hop++) {
+    res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "WorkplaceHubBot/0.1", Accept: "text/html,text/plain,*/*;q=0.5" } });
+    const loc = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && loc) {
+      url = await assertPublicUrl(new URL(loc, url).toString());
+      continue;
+    }
+    break;
+  }
+  if (!res || !res.ok) throw new Error(`Fetch failed (${res?.status ?? "no response"})`);
+  const type = res.headers.get("content-type") ?? "";
+  if (!/text\/|html|json|xml/.test(type)) throw new Error(`Can't read ${type || "this content type"} as text`);
+  const reader = res.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (size < MAX_PAGE) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  const raw2 = Buffer.concat(chunks).toString("utf8");
+  const { title, text } = type.includes("html") ? htmlToText(raw2) : { title: "", text: raw2 };
+  return { url: url.toString(), title, text: text.slice(0, 20_000), truncated: text.length > 20_000 || size >= MAX_PAGE };
+}
+
+export const TOOLS = [
+  def({
+    name: "web.search",
+    title: "Web search",
+    description: "Search the web and get titles, links and snippets.",
+    input: z.object({ query: z.string().min(2).max(400), limit: z.number().int().min(1).max(10).default(5) }),
+    status: () => {
+      const p = searchProvider();
+      return p ? { ready: true, note: `Using ${p.name}` } : { ready: false, note: "Demo results until EXA_API_KEY, TAVILY_API_KEY or BRAVE_SEARCH_API_KEY is set" };
+    },
+    run: (_u, i) => webSearch(i.query, i.limit),
+  }),
+  def({
+    name: "web.scrape",
+    title: "Scrape a page",
+    description: "Fetch a public web page and return its readable text.",
+    input: z.object({ url: z.url() }),
+    status: () => ({ ready: true, note: "Public pages only; private and internal addresses are blocked" }),
+    run: (_u, i) => scrape(i.url),
+  }),
+  def({
+    name: "hub.search",
+    title: "Search the hub",
+    description: "Search everything the caller can see in the shared context store.",
+    input: z.object({ query: z.string().max(400).optional(), prefix: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).default(20) }),
+    run: async (u, i) => ({ entries: queryEntries(u, { q: i.query, prefix: i.prefix, limit: i.limit }) }),
+  }),
+  def({
+    name: "hub.save",
+    title: "Save to the hub",
+    description: "Save knowledge to a location: people/<you>/…, teams/<your team>/… or org/….",
+    input: z.object({ location: z.string().min(3).max(300), title: z.string().min(1).max(300), body: z.string().max(50_000).optional() }),
+    run: async (u, i) => {
+      const route = parseLocation(i.location, { handle: u.handle, team: teamOf(u) });
+      if ("error" in route) throw new Error(route.error);
+      const id = upsertEntry(u, {
+        visibility: route.visibility,
+        location: route.location,
+        source: "agent",
+        connectorId: "agent",
+        externalId: randomUUID(),
+        kind: "memory",
+        title: i.title,
+        body: i.body,
+        occurredAt: new Date().toISOString(),
+      });
+      recordEvent(u, "context.written", { title: i.title, location: route.location, via: "toolbox" }, route.visibility === "org" ? "org" : "team");
+      return { id, location: route.location };
+    },
+  }),
+  def({
+    name: "drive.save",
+    title: "Save a file to Drive",
+    description: "Save generated text or base64 content as a file in the caller's Drive.",
+    input: z.object({
+      name: z.string().min(1).max(200),
+      content: z.string().max(30_000_000),
+      encoding: z.enum(["utf8", "base64"]).default("utf8"),
+      mime: z.string().max(100).default("text/plain"),
+      visibility: z.enum(["private", "team", "org"]).default("private"),
+    }),
+    run: async (u, i) => {
+      const bytes = Buffer.from(i.content, i.encoding);
+      const f = await saveFile(u, { name: i.name, type: i.mime, bytes: new Uint8Array(bytes) }, i.visibility);
+      return { id: f.id, url: `/api/v1/files/${f.id}`, size: f.size };
+    },
+  }),
+  def({
+    name: "skills.match",
+    title: "Find a skill",
+    description: "Find shared skills that handle a task, best match first.",
+    input: z.object({ task: z.string().min(2).max(1000) }),
+    run: async (u, i) => ({
+      matches: matchSkills(u, i.task).map((m) => ({ id: m.skill.id, name: m.skill.name, score: m.score, autoRoute: m.autoRoute })),
+    }),
+  }),
+];
+
+export const TOOL_NAMES = TOOLS.map((t) => t.name);
+
+export function describeTools() {
+  return TOOLS.map((t) => ({
+    name: t.name,
+    title: t.title,
+    description: t.description,
+    input_schema: z.toJSONSchema(t.input),
+    ...(t.status ? t.status() : { ready: true, note: "" }),
+  }));
+}
+
+export async function callTool(user: User, name: string, input: unknown) {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) throw Object.assign(new Error(`Unknown tool ${name}`), { status: 404 });
+  const parsed = tool.input.safeParse(input ?? {});
+  if (!parsed.success) throw Object.assign(new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")), { status: 400 });
+  return (tool as ToolDef).run(user, parsed.data);
+}

@@ -44,7 +44,7 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL DEFAULT (datetime('now')),
      UNIQUE (user_id, connector_id)
    );
-   -- The shared context store ("the factory"). Tools, agents and people all write here;
+   -- The shared context store ("the skill"). Tools, agents and people all write here;
    -- every entry is routed to a location and carries a visibility.
    CREATE TABLE entries (
      id TEXT PRIMARY KEY,
@@ -81,9 +81,9 @@ const MIGRATIONS: string[] = [
      last_used_at TEXT,
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
-   -- Factories: shared agents that run as central infrastructure. Personal agents send them
+   -- Skills: shared agents that run as central infrastructure. Personal agents send them
    -- requests; managers see every run and ship new versions, so the work improves centrally.
-   CREATE TABLE factories (
+   CREATE TABLE skills (
      id TEXT PRIMARY KEY,
      slug TEXT NOT NULL UNIQUE,
      name TEXT NOT NULL,
@@ -97,18 +97,18 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL DEFAULT (datetime('now')),
      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
-   CREATE TABLE factory_versions (
-     factory_id TEXT NOT NULL REFERENCES factories(id) ON DELETE CASCADE,
+   CREATE TABLE skill_versions (
+     skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
      version INTEGER NOT NULL,
      instructions TEXT NOT NULL,
      changelog TEXT,
      author_id TEXT REFERENCES users(id),
      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-     PRIMARY KEY (factory_id, version)
+     PRIMARY KEY (skill_id, version)
    );
-   CREATE TABLE factory_runs (
+   CREATE TABLE skill_runs (
      id TEXT PRIMARY KEY,
-     factory_id TEXT NOT NULL REFERENCES factories(id) ON DELETE CASCADE,
+     skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
      version INTEGER NOT NULL,
      requester_id TEXT NOT NULL REFERENCES users(id),
      via TEXT,
@@ -121,7 +121,7 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL DEFAULT (datetime('now')),
      completed_at TEXT
    );
-   CREATE INDEX factory_runs_factory ON factory_runs(factory_id, created_at DESC);
+   CREATE INDEX skill_runs_skill ON skill_runs(skill_id, created_at DESC);
    CREATE TABLE events (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
@@ -130,6 +130,62 @@ const MIGRATIONS: string[] = [
      payload TEXT NOT NULL DEFAULT '{}',
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );`,
+  `ALTER TABLE users ADD COLUMN timezone TEXT;
+   -- Workflows: a trigger (schedule or event) plus steps that run skills or hand a task to the owner's agent.
+   CREATE TABLE workflows (
+     id TEXT PRIMARY KEY,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     team TEXT NOT NULL,
+     visibility TEXT NOT NULL CHECK (visibility IN ('private','team')),
+     name TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT '',
+     trigger_type TEXT NOT NULL CHECK (trigger_type IN ('schedule','event')),
+     schedule TEXT,
+     event TEXT,
+     steps TEXT NOT NULL DEFAULT '[]',
+     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused')),
+     origin TEXT NOT NULL DEFAULT 'user',
+     next_run_at TEXT,
+     last_run_at TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX workflows_due ON workflows(status, trigger_type, next_run_at);
+   CREATE TABLE workflow_runs (
+     id TEXT PRIMARY KEY,
+     workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+     cause TEXT NOT NULL,
+     skill_run_ids TEXT NOT NULL DEFAULT '[]',
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   -- Per-person state of automatic suggestions (accepted or dismissed), keyed by a stable suggestion key.
+   CREATE TABLE suggestion_state (
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     key TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('accepted','dismissed')),
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     PRIMARY KEY (user_id, key)
+   );`,
+  `-- Drive: uploaded files. Bytes live on disk (FILES_PATH); each file is also an entry in the
+   -- context store, so it's searchable and routed with the same private/team/org sharing.
+   CREATE TABLE files (
+     id TEXT PRIMARY KEY,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     entry_id TEXT REFERENCES entries(id) ON DELETE SET NULL,
+     team TEXT NOT NULL,
+     visibility TEXT NOT NULL CHECK (visibility IN ('private','team','org')),
+     name TEXT NOT NULL,
+     mime TEXT NOT NULL,
+     size INTEGER NOT NULL,
+     sha256 TEXT NOT NULL,
+     -- 'upload' from a person or agent; 'generated' when a skill run produced it.
+     origin TEXT NOT NULL DEFAULT 'upload' CHECK (origin IN ('upload','generated')),
+     skill_run_id TEXT REFERENCES skill_runs(id) ON DELETE SET NULL,
+     generated_by TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX files_owner ON files(owner_id, created_at DESC);`,
+  `-- Toolbox tools (web.search, web.scrape, …) each skill is allowed to call.
+   ALTER TABLE skills ADD COLUMN tools TEXT NOT NULL DEFAULT '[]';`
 ];
 
 function open(): DatabaseSync {

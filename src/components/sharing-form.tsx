@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ConnectorSummary } from "@/lib/connectors/summary";
-import type { StreamSetting } from "@/lib/connectors/types";
+import type { StreamSetting, Visibility } from "@/lib/connectors/types";
 
 const OPTIONS: { value: StreamSetting; label: string; icon: React.ElementType }[] = [
   { value: "off", label: "Off", icon: EyeOff },
@@ -87,7 +87,12 @@ export function SharingForm({
                       aria-label={`Sharing for ${c.name} ${s.label}`}
                     >
                       {OPTIONS.map((o) => (
-                        <ToggleGroupItem key={o.value} value={o.value} className="px-2.5">
+                        <ToggleGroupItem
+                          key={o.value}
+                          value={o.value}
+                          className="px-2.5"
+                          disabled={o.value !== "off" && !!s.allowedVisibilities && !s.allowedVisibilities.includes(o.value as Visibility)}
+                        >
                           <o.icon />
                           <span>{o.label}</span>
                         </ToggleGroupItem>

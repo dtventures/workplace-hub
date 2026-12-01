@@ -31,16 +31,26 @@ function describe(e: HubEvent): string {
       return `hit an error syncing ${p.name}`;
     case "context.written":
       return `${p.via ? `'s agent (${p.via})` : ""} wrote "${p.title}" to ${p.location}`;
-    case "factory.created":
-      return `created the ${p.name} factory`;
-    case "factory.versioned":
+    case "skill.created":
+      return `created the ${p.name} skill`;
+    case "skill.versioned":
       return `shipped v${p.version} of ${p.name}: ${p.changelog}`;
-    case "factory.requested":
+    case "skill.requested":
       return `sent a task to ${p.name}${p.via ? ` via ${p.via}` : ""}`;
-    case "factory.run_succeeded":
+    case "skill.run_succeeded":
       return `${p.name} finished a run`;
-    case "factory.run_failed":
+    case "skill.run_failed":
       return `${p.name} run failed`;
+    case "drive.uploaded":
+      return `added ${p.name} to Drive`;
+    case "drive.generated":
+      return `'s ${p.skill} skill saved ${p.name} to Drive`;
+    case "workflow.created":
+      return `turned on the ${p.name} workflow`;
+    case "workflow.ran":
+      return `'s ${p.name} workflow ran (${p.cause})`;
+    case "hub.set_up":
+      return `got a hub set up for ${p.template} with ${p.skills} new skills and ${p.workflows} workflows`;
     default:
       return e.type;
   }

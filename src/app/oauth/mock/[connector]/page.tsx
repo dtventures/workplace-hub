@@ -55,6 +55,7 @@ export default async function MockConsent({
                   <span>
                     {s.label}
                     <span className="text-muted-foreground"> · {s.description}</span>
+                    {!s.defaultEnabled && <span className="text-muted-foreground"> (off by default)</span>}
                   </span>
                 </li>
               ))}

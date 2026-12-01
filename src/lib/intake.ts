@@ -8,10 +8,12 @@ import {
   recordEvent,
   setConnectionStatus,
   teamOf,
-  upsertEntry,
+  upsertEntryDetailed,
   type User,
 } from "./repo";
 import type { Visibility } from "./connectors/types";
+import { eventsForItem } from "./events-catalog";
+import { fireEvent } from "./workflows";
 
 /**
  * Intake: pull context from a connected tool, route each item to its location
@@ -23,7 +25,12 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
   if (!c || !conn) throw new Error("Not connected");
 
   const settings = resolveStreamSettings(c, conn.stream_settings);
-  const streams = enabledStreams(settings);
+  // A stream switched on after connecting may need scopes the token doesn't have yet.
+  const granted = new Set((conn.scopes ?? "").split(/[\s,]+/).filter(Boolean));
+  const missing = conn.mode === "live"
+    ? c.streams.filter((s) => settings[s.id] !== "off" && s.scopes?.some((sc) => !granted.has(sc)))
+    : [];
+  const streams = enabledStreams(settings).filter((id) => !missing.some((s) => s.id === id));
   setConnectionStatus(user.id, c.id, "syncing");
   recordEvent(user, "sync.started", { connector: c.id, name: c.name });
 
@@ -47,8 +54,7 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
         handle: user.handle,
         team: teamOf(user),
       });
-      keep.push(
-        upsertEntry(user, {
+      const saved = upsertEntryDetailed(user, {
           visibility,
           location,
           source: "connector",
@@ -61,11 +67,20 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
           url: item.url,
           author: item.author,
           occurredAt: item.occurredAt,
-        })
-      );
+        });
+      keep.push(saved.id);
+      // New items fire event-driven workflows, except on the very first sync (that's history, not news).
+      if (saved.created && conn.last_synced_at)
+        for (const ev of eventsForItem(c.id, item.stream, item.kind)) fireEvent(user, ev, { title: item.title, body: item.body, url: item.url });
       routed[location] = (routed[location] ?? 0) + 1;
     }
     pruneEntries(user.id, c.id, keep);
+    if (missing.length) {
+      const msg = `Reconnect ${c.name} to grant access for: ${missing.map((s) => s.label).join(", ")}`;
+      setConnectionStatus(user.id, c.id, "error", msg);
+      recordEvent(user, "sync.completed", { connector: c.id, name: c.name, count: keep.length, routed, needsReconnect: true });
+      return { count: keep.length };
+    }
     setConnectionStatus(user.id, c.id, "connected");
     recordEvent(user, "sync.completed", { connector: c.id, name: c.name, count: keep.length, routed });
     return { count: keep.length };

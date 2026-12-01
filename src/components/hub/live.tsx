@@ -18,12 +18,16 @@ const REFRESH_ON = new Set([
   "sync.completed",
   "context.written",
   "connector.disconnected",
-  "factory.created",
-  "factory.versioned",
-  "factory.requested",
-  "factory.run_succeeded",
-  "factory.run_failed",
+  "skill.created",
+  "skill.versioned",
+  "skill.requested",
+  "skill.run_succeeded",
+  "skill.run_failed",
   "member.joined",
+  "workflow.created",
+  "workflow.ran",
+  "drive.uploaded",
+  "drive.generated",
 ]);
 
 export function LiveProvider({ initialEvents, children }: { initialEvents: HubEvent[]; children: React.ReactNode }) {

@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { createFactory, listFactories } from "@/lib/factories";
+import { createSkill, listSkills } from "@/lib/skills";
 
 export const dynamic = "force-dynamic";
 
-/** GET: factories the caller can use. POST: turn a task into a factory (caller becomes manager). */
+/** GET: skills the caller can use. POST: turn a task into a skill (caller becomes manager). */
 export async function GET(req: Request) {
   const user = await apiUser(req);
   if (!user) return unauthorized();
-  return NextResponse.json({ factories: listFactories(user) });
+  return NextResponse.json({ skills: listSkills(user) });
 }
 
 const createSchema = z.object({
@@ -25,6 +25,6 @@ export async function POST(req: Request) {
   if (!user) return unauthorized();
   const parsed = createSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return badRequest(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-  const f = createFactory(user, { ...parsed.data, triggers: parsed.data.triggers.length ? parsed.data.triggers : [parsed.data.name] });
-  return NextResponse.json({ factory: f }, { status: 201 });
+  const f = createSkill(user, { ...parsed.data, triggers: parsed.data.triggers.length ? parsed.data.triggers : [parsed.data.name] });
+  return NextResponse.json({ skill: f }, { status: 201 });
 }

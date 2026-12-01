@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { rateRun } from "@/lib/factories";
+import { rateRun } from "@/lib/skills";
 
 export const dynamic = "force-dynamic";
 
-/** The requester rates a result. Feeds the factory manager's improvement loop. */
+/** The requester rates a result. Feeds the skill manager's improvement loop. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await apiUser(req);
   if (!user) return unauthorized();

@@ -13,12 +13,18 @@ import {
   recordEvent,
   revokeApiToken,
   setStreamSettings,
+  teamOf,
   updateProfile,
   upsertUserByEmail,
 } from "@/lib/repo";
 import { getConnector, resolveStreamSettings } from "@/lib/connectors/registry";
 import { syncConnector } from "@/lib/intake";
-import { createFactory } from "@/lib/factories";
+import { createSkill, findManagedByName, publishVersion } from "@/lib/skills";
+import { parseSkillMd } from "@/lib/skill-md";
+import { createWorkflow, deleteWorkflow, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
+import { setSuggestionState, suggestWorkflows } from "@/lib/suggestions";
+import { setUpHubForTeam } from "@/lib/team-setup";
+import { TOOL_NAMES } from "@/lib/toolbox";
 import type { StreamSetting } from "@/lib/connectors/types";
 
 export type FormState = { error?: string; ok?: string; token?: string } | undefined;
@@ -45,6 +51,19 @@ const profileSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
   role: z.string().trim().min(1, "Role is required").max(80),
   team: z.string().trim().min(1, "Team is required").max(60),
+  timezone: z
+    .string()
+    .max(64)
+    .optional()
+    .refine((tz) => {
+      if (!tz) return true;
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }),
 });
 
 export async function saveProfile(_: FormState, form: FormData): Promise<FormState> {
@@ -86,7 +105,9 @@ export async function saveSharing(_: FormState, form: FormData): Promise<FormSta
     const next: Record<string, StreamSetting> = { ...resolveStreamSettings(c, conn.stream_settings) };
     for (const s of c.streams) {
       const v = SETTING.safeParse(form.get(`${c.id}:${s.id}`));
-      if (v.success) next[s.id] = v.data;
+      if (!v.success) continue;
+      if (v.data !== "off" && s.allowedVisibilities && !s.allowedVisibilities.includes(v.data)) continue;
+      next[s.id] = v.data;
     }
     setStreamSettings(user.id, c.id, next);
     try {
@@ -103,9 +124,85 @@ export async function saveSharing(_: FormState, form: FormData): Promise<FormSta
 
 export async function finishOnboarding() {
   const user = await requireUser();
+  setUpHubForTeam(user);
   markOnboarded(user.id);
   recordEvent(user, "member.joined", { name: user.name, role: user.role }, "org");
+  fireTeamEvent(teamOf(user), "hub.member_joined", { title: user.name, body: user.role ?? "" }, user.id);
   redirect("/hub");
+}
+
+/* ───────────── workflows ───────────── */
+
+export async function acceptSuggestion(key: string): Promise<FormState> {
+  const user = await requireUser();
+  const s = suggestWorkflows(user).find((x) => x.key === key);
+  if (!s) return { error: "That suggestion is no longer available" };
+  createWorkflow(user, s.input);
+  setSuggestionState(user, key, "accepted");
+  revalidatePath("/hub");
+  return { ok: `"${s.name}" is on` };
+}
+
+export async function dismissSuggestion(key: string) {
+  const user = await requireUser();
+  setSuggestionState(user, key, "dismissed");
+  revalidatePath("/hub");
+}
+
+export async function toggleWorkflow(id: string, status: "active" | "paused") {
+  const user = await requireUser();
+  setWorkflowStatus(user, id, status);
+  revalidatePath("/hub");
+}
+
+export async function removeWorkflow(id: string) {
+  const user = await requireUser();
+  deleteWorkflow(user, id);
+  revalidatePath("/hub");
+}
+
+export async function runWorkflowNow(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const w = listWorkflows(user).find((x) => x.id === id && x.owner_id === user.id);
+  if (!w) return { error: "Workflow not found" };
+  const ids = runWorkflow(w, "Run manually", { title: "Manual run" });
+  revalidatePath("/hub");
+  return { ok: ids.length ? `Queued ${ids.length} skill run${ids.length === 1 ? "" : "s"}` : "Sent to your agent's inbox" };
+}
+
+const workflowSchema = z.object({
+  name: z.string().trim().min(2, "Give it a name").max(80),
+  trigger_type: z.enum(["schedule", "event"]),
+  freq: z.enum(["daily", "weekdays", "weekly", "biweekly", "monthly"]).optional(),
+  day: z.coerce.number().int().min(0).max(28).optional(),
+  time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  event: z.string().optional(),
+  skill: z.string().optional(),
+  prompt: z.string().trim().min(2, "Say what should happen").max(2000),
+  visibility: z.enum(["private", "team"]),
+});
+
+export async function createWorkflowAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = workflowSchema.safeParse(Object.fromEntries([...form].filter(([, v]) => v !== "")));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  try {
+    createWorkflow(user, {
+      name: d.name,
+      description: d.prompt.slice(0, 200),
+      trigger:
+        d.trigger_type === "schedule"
+          ? { type: "schedule", schedule: { freq: d.freq ?? "weekly", day: d.day, time: d.time ?? "09:00", tz: user.timezone || "UTC" } }
+          : { type: "event", event: d.event ?? "" },
+      steps: [{ skillId: d.skill || undefined, prompt: d.prompt }],
+      visibility: d.visibility,
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't create workflow" };
+  }
+  revalidatePath("/hub");
+  return { ok: `"${d.name}" is on` };
 }
 
 export async function createToken(_: FormState, form: FormData): Promise<FormState> {
@@ -122,7 +219,7 @@ export async function revokeToken(id: string) {
   revalidatePath("/hub");
 }
 
-const factorySchema = z.object({
+const skillSchema = z.object({
   name: z.string().trim().min(2, "Name is too short").max(80),
   description: z.string().trim().min(2, "Add a one-line description").max(300),
   instructions: z.string().trim().min(2, "Add instructions").max(20_000),
@@ -130,14 +227,59 @@ const factorySchema = z.object({
   visibility: z.enum(["team", "org"]),
 });
 
-export async function createFactoryAction(_: FormState, form: FormData): Promise<FormState> {
+export async function createSkillAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = factorySchema.safeParse(Object.fromEntries(form));
+  const parsed = skillSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const triggers = parsed.data.triggers.split("\n").map((t) => t.trim()).filter(Boolean);
-  createFactory(user, { ...parsed.data, triggers: triggers.length ? triggers : [parsed.data.name] });
+  createSkill(user, { ...parsed.data, triggers: triggers.length ? triggers : [parsed.data.name] });
   revalidatePath("/hub");
-  return { ok: `Factory "${parsed.data.name}" is live` };
+  return { ok: `Skill "${parsed.data.name}" is live` };
+}
+
+/** Upload a SKILL.md. Re-uploading a skill you manage ships it as a new version. */
+export async function uploadSkill(_: FormState, form: FormData): Promise<FormState & { slug?: string }> {
+  const user = await requireUser();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a SKILL.md file to upload" };
+  if (file.size > 200_000) return { error: "That file is over 200 KB. Skills are instructions, not data." };
+  if (!/\.(md|markdown|txt)$/i.test(file.name)) return { error: "Upload a Markdown file (SKILL.md)" };
+  const parsed = parseSkillMd(await file.text(), file.name);
+  if ("error" in parsed) return { error: parsed.error };
+  const unknown = parsed.tools.filter((t) => !TOOL_NAMES.includes(t));
+  if (unknown.length) return { error: `Unknown tools: ${unknown.join(", ")}. Available: ${TOOL_NAMES.join(", ")}` };
+  const visibility = form.get("visibility") === "org" ? "org" : "team";
+  const existing = findManagedByName(user, parsed.name);
+  if (existing) {
+    const v = publishVersion(
+      user,
+      existing.id,
+      parsed.instructions,
+      `Uploaded ${file.name}`,
+      parsed.triggers.length ? parsed.triggers : undefined,
+      parsed.tools
+    );
+    revalidatePath("/hub");
+    return { ok: `Shipped v${v} of "${existing.name}"`, slug: existing.slug };
+  }
+  const s = createSkill(user, { ...parsed, triggers: parsed.triggers.length ? parsed.triggers : [parsed.name], visibility });
+  revalidatePath("/hub");
+  return { ok: `Skill "${s.name}" is live`, slug: s.slug };
+}
+
+export async function publishSkillVersion(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = String(form.get("id") ?? "");
+  const instructions = String(form.get("instructions") ?? "").trim();
+  const changelog = String(form.get("changelog") ?? "").trim();
+  if (!instructions || !changelog) return { error: "Add the new instructions and a short note on what changed" };
+  try {
+    const v = publishVersion(user, id, instructions, changelog);
+    revalidatePath("/hub", "layout");
+    return { ok: `Shipped v${v}` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't publish" };
+  }
 }
 
 /** Used by the mock consent screen. */

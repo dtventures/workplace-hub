@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { publishVersion } from "@/lib/factories";
+import { publishVersion } from "@/lib/skills";
 
 export const dynamic = "force-dynamic";
 

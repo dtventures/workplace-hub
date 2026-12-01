@@ -1,5 +1,6 @@
 import "server-only";
 import { env, oauthCredentials } from "./env";
+import { teamSharingDefaults } from "./team-setup";
 import { pkceChallenge, randomToken } from "./crypto";
 import { getConnector, defaultStreamSettings, resolveStreamSettings } from "./connectors/registry";
 import type { ConnectorDefinition, TokenSet } from "./connectors/types";
@@ -24,6 +25,12 @@ export function connectorMode(c: ConnectorDefinition): ConnectorMode {
 export const redirectUri = (c: ConnectorDefinition) => `${env.appUrl}/api/oauth/callback/${c.id}`;
 
 /** Step 1: build the provider URL (or the local mock consent screen) to send the user to. */
+/** Base scopes plus the extra scopes of each stream the employee has switched on. */
+export function scopesFor(c: ConnectorDefinition, settings: Record<string, string>): string[] {
+  const extra = c.streams.filter((s) => s.scopes && settings[s.id] && settings[s.id] !== "off").flatMap((s) => s.scopes!);
+  return [...new Set([...c.oauth.scopes, ...extra])];
+}
+
 export function beginAuthorization(user: User, c: ConnectorDefinition, returnTo: string): string {
   const verifier = randomToken(48);
   const state = createOAuthState(user.id, c.id, verifier, returnTo);
@@ -37,7 +44,9 @@ export function beginAuthorization(user: User, c: ConnectorDefinition, returnTo:
     state,
     ...c.oauth.extraAuthorizeParams,
   });
-  if (c.oauth.scopes.length) params.set(c.oauth.scopeParam ?? "scope", c.oauth.scopes.join(c.oauth.scopeSeparator ?? " "));
+  const existing = getConnection(user.id, c.id);
+  const scopes = scopesFor(c, existing ? resolveStreamSettings(c, existing.stream_settings) : defaultStreamSettings(c));
+  if (scopes.length) params.set(c.oauth.scopeParam ?? "scope", scopes.join(c.oauth.scopeSeparator ?? " "));
   if (c.oauth.pkce) {
     params.set("code_challenge", pkceChallenge(verifier));
     params.set("code_challenge_method", "S256");
@@ -91,7 +100,9 @@ export async function completeAuthorization(user: User, connectorId: string, par
   if (!code) throw new Error("Missing authorization code");
 
   const existing = getConnection(user.id, c.id);
-  const settings = existing ? resolveStreamSettings(c, existing.stream_settings) : defaultStreamSettings(c);
+  const settings = existing
+    ? resolveStreamSettings(c, existing.stream_settings)
+    : { ...defaultStreamSettings(c), ...teamSharingDefaults(user, c.id) };
 
   if (connectorMode(c) === "mock") {
     if (!code.startsWith("mock_")) throw new Error("Unexpected code for a mock connector");

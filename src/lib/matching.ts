@@ -1,4 +1,4 @@
-/** Task → factory matching. Pure so it can be unit-tested; swap for embeddings later. */
+/** Task → skill matching. Pure so it can be unit-tested; swap for embeddings later. */
 
 const STOP = new Set(
   "a an and are as at be by can could do for from get give how i in into is it me my of on or our please should so that the this to up us we what when with would you your new make create".split(
@@ -17,8 +17,8 @@ export function tokens(text: string): Set<string> {
   );
 }
 
-/** Overlap between a task and a factory's triggers/name. 0..1. Swap for embeddings later. */
-export function scoreFactory(task: string, f: { name: string; description: string; triggers: string[] }): number {
+/** Overlap between a task and a skill's triggers/name. 0..1. Swap for embeddings later. */
+export function scoreSkill(task: string, f: { name: string; description: string; triggers: string[] }): number {
   const t = tokens(task);
   if (!t.size) return 0;
   let best = 0;

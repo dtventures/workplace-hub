@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
-import { Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Loader2, Trash2, Wrench } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { createToken, revokeToken } from "@/app/actions";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,15 @@ interface TokenRow {
   created_at: string;
 }
 
-export function AgentsPanel({ tokens, baseUrl, handle, team }: { tokens: TokenRow[]; baseUrl: string; handle: string; team: string }) {
+export interface ToolRow {
+  name: string;
+  title: string;
+  description: string;
+  ready: boolean;
+  note: string;
+}
+
+export function AgentsPanel({ tokens, tools, baseUrl, handle, team }: { tokens: TokenRow[]; tools: ToolRow[]; baseUrl: string; handle: string; team: string }) {
   const [state, action, pending] = useActionState(createToken, undefined);
   const [revoking, start] = useTransition();
   const shown = state?.token ?? "$HUB_TOKEN";
@@ -31,9 +40,16 @@ curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/j
   ${baseUrl}/api/v1/context \\
   -d '{"location":"teams/${team}/knowledge/runbooks","title":"How we deploy","body":"…","via":"claude-code"}'
 
-# Before doing a task: is there a factory for it?
-curl -G -H "Authorization: Bearer ${shown}" ${baseUrl}/api/v1/factories/match \\
-  --data-urlencode "task=make a slide deck for the Q1 review"`;
+# Before doing a task: is there a skill for it?
+curl -G -H "Authorization: Bearer ${shown}" ${baseUrl}/api/v1/skills/match \\
+  --data-urlencode "task=make a slide deck for the Q1 review"
+
+# Use a built-in tool (web search, scrape, hub search, save to Drive…)
+curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/json" \\
+  ${baseUrl}/api/v1/tools/web.search -d '{"input":{"query":"competitor pricing changes"}}'
+
+# Upload a file to Drive (shared with your team)
+curl -X POST -H "Authorization: Bearer ${shown}" -F file=@notes.pdf -F visibility=team ${baseUrl}/api/v1/files`;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
@@ -113,6 +129,32 @@ curl -G -H "Authorization: Bearer ${shown}" ${baseUrl}/api/v1/factories/match \\
         </CardHeader>
         <CardContent>
           <pre className="bg-muted overflow-x-auto rounded-md p-4 text-xs leading-relaxed">{snippet}</pre>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2" data-testid="toolbox">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Wrench className="size-4" /> Toolbox
+          </CardTitle>
+          <CardDescription>
+            Built-in tools every agent, skill and workflow can call through <code>/api/v1/tools</code>. Skills list which
+            ones they&apos;re allowed to use.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {tools.map((t) => (
+              <li key={t.name} className="space-y-1 rounded-lg border p-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{t.title}</span>
+                  <Badge variant={t.ready ? "secondary" : "outline"}>{t.ready ? "Ready" : "Demo"}</Badge>
+                </div>
+                <code className="text-muted-foreground text-xs">{t.name}</code>
+                <p className="text-muted-foreground text-sm">{t.description}</p>
+                {t.note && <p className="text-muted-foreground text-xs italic">{t.note}</p>}
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </div>

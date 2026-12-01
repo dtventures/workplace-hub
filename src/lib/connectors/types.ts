@@ -1,7 +1,7 @@
 /**
  * The connector contract. Adding a tool to the hub means writing one object that satisfies
  * `ConnectorDefinition` and registering it in `registry.ts`. Everything else (OAuth dance,
- * token storage, refresh, syncing into the factory, the UI) is generic.
+ * token storage, refresh, syncing into the skill, the UI) is generic.
  */
 
 export type ContextKind =
@@ -51,6 +51,10 @@ export interface StreamDefinition {
   area: string;
   /** Where it's routed unless the employee changes it. */
   defaultVisibility: Visibility;
+  /** Sharing levels the employee may pick. Defaults to all; sensitive streams (DMs) stay private. */
+  allowedVisibilities?: Visibility[];
+  /** Extra OAuth scopes needed only when this stream is on. Requested at connect time, not before. */
+  scopes?: string[];
 }
 
 export interface TokenSet {
