@@ -30,6 +30,7 @@ Requires Node 22.5+ (uses the built-in `node:sqlite`). `npm test` runs the unit 
 | Workflows (scheduled + event triggers) and automatic suggestions | `src/lib/workflows.ts`, `src/lib/schedule.ts`, `src/lib/events-catalog.ts`, `src/lib/suggestions.ts` |
 | Team-based setup (templates per team) | `src/lib/team-templates.ts`, `src/lib/team-setup.ts` |
 | Drive (uploaded files and skill-generated assets) | `src/lib/drive.ts`, `src/app/api/v1/files` |
+| In-app files: PDF reader, doc, sheet and slide editors, versions | `src/lib/office.ts`, `src/lib/formula.ts`, `src/components/files`, `src/app/hub/drive/[id]` |
 | Toolbox (web search, scrape, hub search/save, save to Drive) | `src/lib/toolbox.ts`, `src/app/api/v1/tools` |
 | Live presence + activity (SSE) | `src/lib/bus.ts`, `src/app/api/live`, `src/components/hub/live.tsx` |
 | Agent API (token auth) | `src/app/api/v1/*` |
@@ -150,6 +151,12 @@ Every document keeps its versions (who changed it, how) with one-click restore. 
 ### Drive and the toolbox
 
 Drive holds uploaded files and assets that skills generate, shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `memory.search`, `memory.get`, `memory.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
+
+### Opening files in the hub
+
+Every Drive file opens at `/hub/drive/:id`. PDFs render page by page with pdf.js. Word documents open in a rich-text editor (TipTap), spreadsheets (.xlsx, .csv) in a grid with a formula bar and live formulas (SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS, arithmetic), and presentations in a slide editor with thumbnails, speaker notes and full-screen Present. Saving writes a real .docx, .xlsx or .pptx (a CSV becomes .xlsx), keeps the previous bytes as a version, and re-indexes the text in Memory. Versions can be viewed, downloaded (`GET /api/v1/files/:id?v=2`) and restored. Drive can create blank documents, spreadsheets and presentations, and each new team gets four sample files. Formulas the in-hub engine doesn't know show `#ERR` but are saved unchanged, so Excel computes them. Layout beyond titles and bullets (images, charts, cell styles) isn't kept when a file is edited in the hub.
+
+The Tasks database opens as a board grouped by status (Backlog, To do, In progress, In review, Done), with a table view and an Assigned to me filter.
 
 ## Known limits / next steps
 
