@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Building2, File, FileImage, FileText, Lock, Sparkles, Users } from "lucide-react";
+import { Building2, File, FileImage, FileSpreadsheet, FileText, Lock, Presentation, Sparkles, Users } from "lucide-react";
 import type { User } from "@/lib/repo";
 import { formatBytes, listFiles } from "@/lib/drive";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { DriveUpload, DeleteFile } from "./drive-client";
+import { DriveUpload, DeleteFile, NewOfficeFile } from "./drive-client";
 import { RelativeTime } from "./relative-time";
 
 const VIS = {
@@ -20,7 +20,18 @@ const FILTERS = [
   { id: "generated", label: "Generated" },
 ] as const;
 
-const iconFor = (mime: string) => (mime.startsWith("image/") ? FileImage : mime.startsWith("text/") || mime.includes("pdf") ? FileText : File);
+const iconFor = (name: string, mime: string) =>
+  /\.(xlsx|csv)$/i.test(name)
+    ? { Icon: FileSpreadsheet, tint: "text-emerald-600" }
+    : /\.pptx$/i.test(name)
+      ? { Icon: Presentation, tint: "text-orange-600" }
+      : /\.docx$/i.test(name)
+        ? { Icon: FileText, tint: "text-blue-600" }
+        : mime.includes("pdf")
+          ? { Icon: FileText, tint: "text-red-600" }
+          : mime.startsWith("image/")
+            ? { Icon: FileImage, tint: "text-violet-600" }
+            : { Icon: mime.startsWith("text/") ? FileText : File, tint: "text-muted-foreground" };
 
 export function DrivePanel({ user, filter = "all" }: { user: User; filter?: string }) {
   const all = listFiles(user);
@@ -32,10 +43,11 @@ export function DrivePanel({ user, filter = "all" }: { user: User; filter?: stri
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">Drive</h2>
         <p className="text-muted-foreground text-sm">
-          Files you and your team upload, plus everything skills and workflows generate. Text inside files is searchable
-          from Context, and agents can read anything you can.
+          Files you and your team upload, plus everything skills and workflows generate. Open documents, sheets, slides and PDFs right here.
+          Every save keeps the last version, text inside files is searchable from Memory, and agents can read anything you can.
         </p>
       </div>
+      <NewOfficeFile />
       <DriveUpload />
       <Card className="gap-4">
         <CardHeader>
@@ -76,15 +88,16 @@ export function DrivePanel({ user, filter = "all" }: { user: User; filter?: stri
                 </thead>
                 <tbody>
                   {files.map((f) => {
-                    const Icon = iconFor(f.mime);
+                    const { Icon, tint } = iconFor(f.name, f.mime);
                     const V = VIS[f.visibility];
                     return (
                       <tr key={f.id} className="border-b last:border-0">
                         <td className="py-2.5 pr-3">
-                          <a href={`/api/v1/files/${f.id}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 font-medium hover:underline">
-                            <Icon className="text-muted-foreground size-4 shrink-0" />
+                          <Link href={`/hub/drive/${f.id}`} className="flex min-w-0 items-center gap-2 font-medium hover:underline" data-testid="file-link">
+                            <Icon className={cn("size-4 shrink-0", tint)} />
                             <span className="truncate">{f.name}</span>
-                          </a>
+                            {f.version > 1 && <span className="text-muted-foreground shrink-0 text-xs font-normal">v{f.version}</span>}
+                          </Link>
                         </td>
                         <td className="text-muted-foreground hidden py-2.5 pr-3 md:table-cell">
                           {f.origin === "generated" ? (

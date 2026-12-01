@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
-import { deleteFile, readFileFor } from "@/lib/drive";
+import { deleteFile, readFileFor, readFileVersion } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,10 +11,14 @@ const INLINE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "a
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await apiUser(req);
   if (!user) return unauthorized();
-  const found = await readFileFor(user, (await params).id);
+  const id = (await params).id;
+  const url = new URL(req.url);
+  const v = Number(url.searchParams.get("v")) || 0;
+  // ?v=3 returns an older version from the file's history.
+  const found = await (v ? readFileVersion(user, id, v) : readFileFor(user, id)).catch(() => null);
   if (!found) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const { file, bytes } = found;
-  const inline = INLINE.has(file.mime);
+  const inline = INLINE.has(file.mime) && !url.searchParams.has("download");
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": inline ? file.mime : "application/octet-stream",

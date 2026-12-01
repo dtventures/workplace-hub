@@ -132,7 +132,7 @@ export default async function WorkflowPage({ params }: { params: Promise<{ id: s
                         {s.files.length > 0 && (
                           <div className="flex flex-wrap gap-3">
                             {s.files.map((f) => (
-                              <a key={f.id} href={`/api/v1/files/${f.id}`} className="inline-flex items-center gap-1 text-xs underline underline-offset-2" data-testid="workflow-file">
+                              <a key={f.id} href={`/hub/drive/${f.id}`} className="inline-flex items-center gap-1 text-xs underline underline-offset-2" data-testid="workflow-file">
                                 <FileText className="size-3.5" /> {f.name}
                               </a>
                             ))}

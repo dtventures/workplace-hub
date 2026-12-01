@@ -11,6 +11,7 @@ import { listObjects, objectCounts, searchMemory, type MemoryObject } from "@/li
 import { OBJECT_TYPES, TYPES, typeBySlug, type ObjectType } from "@/lib/ontology";
 import { MemoryNav } from "@/components/hub/memory/memory-nav";
 import { MemoryOverview } from "@/components/hub/memory/overview";
+import { TaskBoard } from "@/components/hub/memory/task-board";
 import { ObjectTable } from "@/components/hub/memory/object-table";
 import { SearchResults } from "@/components/hub/memory/search-results";
 import { listSkills } from "@/lib/skills";
@@ -32,7 +33,7 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-type SP = { tab?: string; db?: string; iq?: string; scope?: string; area?: string; source?: string; q?: string; files?: string };
+type SP = { view?: string; mine?: string; tab?: string; db?: string; iq?: string; scope?: string; area?: string; source?: string; q?: string; files?: string };
 
 export default async function HubPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
@@ -65,6 +66,29 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
   let body: React.ReactNode;
   if (sp.q) body = <SearchResults q={sp.q} hits={await searchMemory(user, sp.q, { limit: 30 })} />;
   else if (sp.db === "items") body = <ItemsView user={user} sp={sp} />;
+  else if (def?.type === "task") {
+    const all = listObjects(user, { type: "task", limit: 300 });
+    const tasks = sp.mine ? all.filter((t) => t.props.assignee === user.name) : all;
+    const qs = (o: Partial<SP>) => "/hub?" + new URLSearchParams({ db: "tasks", ...(sp.view ? { view: sp.view } : {}), ...(sp.mine ? { mine: "1" } : {}), ...o } as Record<string, string>).toString().replace(/&?(view|mine)=(?=&|$)/g, "");
+    body = (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2" data-testid="task-views">
+          <div className="bg-muted inline-flex rounded-lg p-[3px]">
+            {[["board", "Board"], ["table", "Table"]].map(([v, l]) => (
+              <Link key={v} href={qs({ view: v === "board" ? "" : v })} className={`rounded-md px-3 py-1 text-sm font-medium ${(sp.view ?? "board") === v ? "bg-background shadow-xs" : "text-muted-foreground"}`}>
+                {l}
+              </Link>
+            ))}
+          </div>
+          <Link href={qs({ mine: sp.mine ? "" : "1" })} className={`rounded-full border px-3 py-1 text-xs font-medium ${sp.mine ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`} aria-pressed={Boolean(sp.mine)}>
+            Assigned to me
+          </Link>
+          <span className="text-muted-foreground ml-auto text-xs">{tasks.length} tasks from Linear, Jira, GitHub and your agents</span>
+        </div>
+        {sp.view === "table" ? <Card><CardContent><ObjectTable type="task" objects={tasks} /></CardContent></Card> : <TaskBoard tasks={tasks} me={user.name} />}
+      </div>
+    );
+  }
   else if (def) body = <ObjectTable type={def.type} objects={listObjects(user, { type: def.type, limit: 300 })} />;
   else {
     const recent = Object.fromEntries(OBJECT_TYPES.map((t) => [t, listObjects(user, { type: t, limit: 3 })])) as Record<ObjectType, MemoryObject[]>;
@@ -79,7 +103,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
         ? def.description
         : "Everything your apps and agents add is organized into a few core databases, so people and agents can find it fast.";
   return (
-    <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="lg:sticky lg:top-20 lg:self-start">
         <MemoryNav active={active} counts={counts} items={items} />
       </aside>
@@ -124,7 +148,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
             </span>
           </Link>
         )}
-        {def || sp.q ? <Card><CardContent>{body}</CardContent></Card> : body}
+        {(def && def.type !== "task") || sp.q ? <Card><CardContent>{body}</CardContent></Card> : body}
         {!sp.q && !sp.db && <ActivityFeed />}
       </div>
     </div>

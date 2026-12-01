@@ -58,6 +58,8 @@ export const jira: ConnectorDefinition = {
     return {
       accountLabel: "acme.atlassian.net",
       items: [
+        { externalId: "2", stream: "issues", kind: "issue", title: "OPS-418 Set up VPN access", body: "IT Ops · Done", url: "https://atlassian.net", occurredAt: hoursAgo(30), refs: { project: "IT Ops", status: "Done", assignee: "me" } },
+        { externalId: "3", stream: "issues", kind: "issue", title: "OPS-420 Renew the Datadog contract", body: "IT Ops · Todo", url: "https://atlassian.net", occurredAt: hoursAgo(20), refs: { project: "IT Ops", status: "Todo", assignee: "Jordan", due: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10) } },
         { externalId: "1", stream: "issues", kind: "issue", title: "OPS-412 Request laptop & access badges", body: "IT Ops · In progress", url: "https://atlassian.net", occurredAt: hoursAgo(8), refs: { project: "IT Ops", status: "In progress", assignee: "me" } },
       ],
     };

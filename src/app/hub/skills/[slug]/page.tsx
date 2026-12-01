@@ -127,7 +127,7 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                           filesForRun(r.id)
                             .filter((f) => f.owner_id === user.id || isManager)
                             .map((f) => (
-                              <a key={f.id} href={`/api/v1/files/${f.id}`} className="mr-3 inline-flex items-center gap-1 text-xs underline underline-offset-2">
+                              <a key={f.id} href={`/hub/drive/${f.id}`} className="mr-3 inline-flex items-center gap-1 text-xs underline underline-offset-2">
                                 <FileText className="size-3.5" /> {f.name}
                               </a>
                             ))}

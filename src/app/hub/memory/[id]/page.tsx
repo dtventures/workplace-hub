@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Lock, Users, Building, History, Sparkles } from "lucide-react";
+import { ArrowLeft, Lock, Users, Building, History, Sparkles, ExternalLink } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { getObject, listEntryVersions, type Related } from "@/lib/memory";
 import { listDocUpdates } from "@/lib/freshness";
@@ -32,6 +32,7 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
   const updates = record ? listDocUpdates(user, { entryId: record.id }) : [];
   const versions = record && o.type === "document" ? listEntryVersions(user, record.id) : [];
   const canEdit = record && (record.owner_id === user.id || isAdmin(user));
+  const fileId = record?.url?.match(/^\/api\/v1\/files\/([\w-]+)$/)?.[1];
   const KIND: Record<string, string> = { sync: "Synced", edit: "Edited", agent: "Saved by an agent", approved_update: "Approved update", restore: "Restored" };
 
   return (
@@ -51,6 +52,13 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
             <Vis className="size-3.5" />
             {widest === "org" ? "Everyone can see this" : widest === "team" ? "Your team can see this" : "Only you can see this"}
           </span>
+          {fileId && (
+            <Button size="sm" className="ml-auto" asChild>
+              <Link href={`/hub/drive/${fileId}`} data-testid="open-file">
+                <ExternalLink /> Open file
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

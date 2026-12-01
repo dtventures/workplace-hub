@@ -20,6 +20,8 @@ export function HubNav() {
     ? "skills"
     : pathname.startsWith("/hub/workflows")
       ? "workflows"
+      : pathname.startsWith("/hub/drive")
+      ? "drive"
       : pathname.startsWith("/hub/memory")
       ? "memory"
       : pathname.startsWith("/hub/settings")

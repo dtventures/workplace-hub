@@ -2,7 +2,8 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Loader2, Lock, Trash2, Upload, Users } from "lucide-react";
+import { Building2, FileSpreadsheet, FileText, Loader2, Lock, Presentation, Trash2, Upload, Users } from "lucide-react";
+import { createOfficeFileAction } from "@/app/actions";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -113,5 +114,38 @@ export function DeleteFile({ id, name }: { id: string; name: string }) {
     <Button size="icon" variant="ghost" aria-label={`Delete ${name}`} onClick={() => setConfirm(true)}>
       <Trash2 />
     </Button>
+  );
+}
+
+const NEW = [
+  { kind: "doc", label: "Document", icon: FileText, tint: "text-blue-600" },
+  { kind: "sheet", label: "Spreadsheet", icon: FileSpreadsheet, tint: "text-emerald-600" },
+  { kind: "slides", label: "Presentation", icon: Presentation, tint: "text-orange-600" },
+] as const;
+
+/** Blank Word, Excel and PowerPoint files, shared with your team, opened straight in the editor. */
+export function NewOfficeFile() {
+  const [pending, start] = useTransition();
+  const [which, setWhich] = useState<string | null>(null);
+  return (
+    <div className="grid grid-cols-3 gap-3" data-testid="new-file">
+      {NEW.map((n) => (
+        <button
+          key={n.kind}
+          disabled={pending}
+          onClick={() => {
+            setWhich(n.kind);
+            start(() => createOfficeFileAction(n.kind));
+          }}
+          className="bg-card hover:bg-accent flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition-colors disabled:opacity-60 sm:flex-row sm:text-left"
+        >
+          {pending && which === n.kind ? <Loader2 className="size-5 animate-spin" /> : <n.icon className={cn("size-5", n.tint)} />}
+          <span>
+            <span className="text-muted-foreground hidden text-xs font-normal sm:block">New</span>
+            {n.label}
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }

@@ -30,6 +30,7 @@ import { parseSkillMd } from "@/lib/skill-md";
 import { createWorkflow, deleteWorkflow, deliverWorkflowResult, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
 import { setSuggestionState, suggestWorkflows } from "@/lib/suggestions";
 import { setUpHubForTeam } from "@/lib/team-setup";
+import { seedSampleFiles } from "@/lib/sample-files";
 import { TOOL_NAMES } from "@/lib/toolbox";
 import type { StreamSetting } from "@/lib/connectors/types";
 
@@ -138,6 +139,7 @@ export async function saveSharing(_: FormState, form: FormData): Promise<FormSta
 export async function finishOnboarding() {
   const user = await requireUser();
   setUpHubForTeam(user);
+  await seedSampleFiles(user).catch((e) => console.warn("[hub] sample files:", e instanceof Error ? e.message : e));
   markOnboarded(user.id);
   recordEvent(user, "member.joined", { name: user.name, role: user.role }, "org");
   fireTeamEvent(teamOf(user), "hub.member_joined", { title: user.name, body: user.role ?? "" }, user.id);
@@ -386,4 +388,39 @@ export async function askBot(text: string): Promise<{ text: string; error?: stri
   const r = await handleBotMessage(user, text.slice(0, 2000), "preview");
   revalidatePath("/hub");
   return { text: r.text };
+}
+
+/* ───────────── documents, sheets and slides ───────────── */
+
+export async function createOfficeFileAction(kind: "doc" | "sheet" | "slides", visibility: "private" | "team" | "org" = "team") {
+  const user = await requireUser();
+  const { createOfficeFile } = await import("@/lib/drive");
+  const title = { doc: "Untitled document", sheet: "Untitled spreadsheet", slides: "Untitled presentation" }[kind];
+  const f = await createOfficeFile(user, kind, title, visibility);
+  audit(user, "web", "file.created", f.id, { name: f.name });
+  redirect(`/hub/drive/${f.id}`);
+}
+
+export async function saveFileContentAction(id: string, content: import("@/lib/drive").FileContent, note?: string): Promise<FormState & { version?: number }> {
+  const user = await requireUser();
+  const { saveFileContent } = await import("@/lib/drive");
+  try {
+    const f = await saveFileContent(user, id, content, note?.slice(0, 200));
+    revalidatePath(`/hub/drive/${id}`);
+    return { ok: `Saved version ${f.version}`, version: f.version };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't save" };
+  }
+}
+
+export async function restoreFileVersionAction(id: string, version: number): Promise<FormState> {
+  const user = await requireUser();
+  const { restoreFileVersion } = await import("@/lib/drive");
+  try {
+    await restoreFileVersion(user, id, version);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't restore" };
+  }
+  revalidatePath(`/hub/drive/${id}`);
+  return { ok: `Restored version ${version}` };
 }

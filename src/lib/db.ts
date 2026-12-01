@@ -282,7 +282,21 @@ const MIGRATIONS: string[] = [
      detail TEXT NOT NULL DEFAULT '{}',
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
-   CREATE INDEX audit_log_time ON audit_log(id DESC);`
+   CREATE INDEX audit_log_time ON audit_log(id DESC);`,
+  `-- Drive files edited in the hub keep every version (older bytes live next to the current file).
+   ALTER TABLE files ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+   CREATE TABLE file_versions (
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     version INTEGER NOT NULL,
+     size INTEGER NOT NULL,
+     sha256 TEXT NOT NULL,
+     author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+     note TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     PRIMARY KEY (file_id, version)
+   );
+   INSERT INTO file_versions (file_id, version, size, sha256, author_id, note, created_at)
+     SELECT id, 1, size, sha256, owner_id, 'Uploaded', created_at FROM files;`
 ];
 
 function open(): DatabaseSync {

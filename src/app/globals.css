@@ -122,3 +122,52 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Document pages in the in-app editor and viewer. */
+@layer components {
+  .doc-prose {
+    @apply text-[15px] leading-7;
+  }
+  .doc-prose > * + * {
+    @apply mt-3;
+  }
+  .doc-prose h1 {
+    @apply mt-2 text-3xl leading-tight font-semibold tracking-tight;
+  }
+  .doc-prose h2 {
+    @apply mt-8 text-xl font-semibold tracking-tight;
+  }
+  .doc-prose h3 {
+    @apply mt-6 text-lg font-semibold;
+  }
+  .doc-prose ul {
+    @apply list-disc pl-6;
+  }
+  .doc-prose ol {
+    @apply list-decimal pl-6;
+  }
+  .doc-prose li > p {
+    @apply my-0.5;
+  }
+  .doc-prose blockquote {
+    @apply text-muted-foreground border-l-2 pl-4 italic;
+  }
+  .doc-prose code {
+    @apply bg-muted rounded px-1 py-0.5 font-mono text-[0.85em];
+  }
+  .doc-prose pre {
+    @apply bg-muted overflow-x-auto rounded-md p-4 font-mono text-sm;
+  }
+  .doc-prose pre code {
+    @apply bg-transparent p-0;
+  }
+  .doc-prose hr {
+    @apply my-6;
+  }
+  .doc-prose a {
+    @apply underline underline-offset-2;
+  }
+  .doc-prose p.is-editor-empty:first-child::before {
+    @apply text-muted-foreground pointer-events-none float-left h-0 content-[attr(data-placeholder)];
+  }
+}
