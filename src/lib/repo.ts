@@ -18,8 +18,12 @@ export interface User {
   team: string | null;
   onboarded_at: string | null;
   timezone: string | null;
+  /** 'admin' can manage members and read the audit log. The first person to sign in is admin. */
+  access: "admin" | "member";
   created_at: string;
 }
+
+export const isAdmin = (u: Pick<User, "access">) => u.access === "admin";
 
 /** Team slug used for routing; everyone without a team lands in "general". */
 export const teamOf = (u: Pick<User, "team">) => slugify(u.team);
@@ -35,7 +39,8 @@ export function upsertUserByEmail(email: string, name: string): User {
   for (let n = 2; db.prepare("SELECT 1 FROM users WHERE handle = ?").get(handle); n++)
     handle = `${slugify(email.split("@")[0], "user")}-${n}`;
   const id = randomUUID();
-  db.prepare("INSERT INTO users (id, email, handle, name) VALUES (?, ?, ?, ?)").run(id, email, handle, name);
+  const first = !db.prepare("SELECT 1 FROM users WHERE access = 'admin'").get();
+  db.prepare("INSERT INTO users (id, email, handle, name, access) VALUES (?, ?, ?, ?, ?)").run(id, email, handle, name, first ? "admin" : "member");
   return getUser(id)!;
 }
 

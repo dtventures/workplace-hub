@@ -4,6 +4,8 @@ import { apiUser, badRequest, unauthorized } from "@/lib/api-auth";
 import { completeRun, getSkill, getRun } from "@/lib/skills";
 import { getUser, recordEvent } from "@/lib/repo";
 import { saveFile, type DriveFile } from "@/lib/drive";
+import { audit } from "@/lib/audit";
+import { deliverWorkflowResult } from "@/lib/workflows";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,16 +37,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!parsed.success || (!parsed.data.output && !parsed.data.error && !files.length)) return badRequest("Send output, error or files");
 
   const requester = getUser(run.requester_id)!;
+  // Results that need review stay with the reviewer until approved.
+  const held = skill.review_required && !parsed.data.error;
   const assets: DriveFile[] = [];
   for (const f of files.slice(0, 20))
     assets.push(
-      await saveFile(requester, { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }, "private", {
+      await saveFile(held ? user : requester, { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }, "private", {
         skillRunId: run.id,
         skillName: skill.name,
       })
     );
   const output = [parsed.data.output, ...assets.map((a) => `/api/v1/files/${a.id}`)].filter(Boolean).join("\n");
-  completeRun(run.id, { output: output || undefined, error: parsed.data.error });
-  recordEvent(user, parsed.data.error ? "skill.run_failed" : "skill.run_succeeded", { name: skill.name, slug: skill.slug, run: run.id });
+  const deliverNow = completeRun(run.id, { output: output || undefined, error: parsed.data.error });
+  recordEvent(user, parsed.data.error ? "skill.run_failed" : deliverNow ? "skill.run_succeeded" : "skill.run_needs_review", {
+    name: skill.name,
+    slug: skill.slug,
+    run: run.id,
+  });
+  audit(user, "api", "skill.run_completed", run.id, { skill: skill.name, held, files: assets.length });
+  if (deliverNow) deliverWorkflowResult(run.id);
   return NextResponse.json({ run: getRun(run.id), assets });
 }

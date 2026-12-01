@@ -5,6 +5,7 @@ import { slugify } from "./routing";
 import { listTeammates, teamOf, toEntry, upsertEntryDetailed, type Entry, type EntryInput, type User } from "./repo";
 import type { ItemRefs } from "./connectors/types";
 import { RELATIONS, TYPES, type ObjectType, type Relation } from "./ontology";
+import { checkFreshness } from "./freshness";
 import { LOCAL_MODEL, cosine, fromBlob, localEmbed, remoteModel, textHash, toBlob, tokenize } from "./embeddings";
 
 /**
@@ -39,14 +40,117 @@ const vis = (u: User) => [teamOf(u), u.id];
 
 /* ───────────── writing ───────────── */
 
+export interface SaveOptions {
+  refs?: ItemRefs;
+  /** Who made this change, for version history (defaults to the owner). */
+  changedBy?: string;
+  changeKind?: "sync" | "edit" | "agent" | "approved_update" | "restore";
+  note?: string;
+}
+
 /** Save an item and map it into Memory. Use this instead of upsertEntry everywhere. */
-export function saveToMemory(owner: User, input: EntryInput & { refs?: ItemRefs }): { id: string; created: boolean } {
-  const { refs, ...rest } = input;
-  const saved = upsertEntryDetailed(owner, { ...rest, meta: { ...(rest.meta ?? {}), ...(refs ? { refs } : {}) } });
+export function saveToMemory(owner: User, input: EntryInput & SaveOptions): { id: string; created: boolean } {
+  const { refs, changedBy, changeKind, note, ...rest } = input;
+  const meta: Record<string, unknown> = { ...(rest.meta ?? {}), ...(refs ? { refs } : {}) };
+  let body = rest.body;
+  // An approved fix made in Memory survives re-syncs until the source itself changes.
+  const prior = rest.externalId
+    ? (db.prepare("SELECT body, meta FROM entries WHERE owner_id = ? AND connector_id IS ? AND external_id = ?").get(owner.id, rest.connectorId ?? null, rest.externalId) as
+        | { body: string | null; meta: string }
+        | undefined)
+    : undefined;
+  const hubEdit = prior ? (JSON.parse(prior.meta || "{}").hub_edit as HubEdit | undefined) : undefined;
+  if (hubEdit && hubEdit.source_hash === textHash(rest.body ?? "")) {
+    body = prior!.body ?? undefined;
+    meta.hub_edit = hubEdit;
+  }
+  const saved = upsertEntryDetailed(owner, { ...rest, body, meta });
+  const changed = recordVersion(saved.id, changedBy ?? owner.id, changeKind ?? (rest.source === "connector" ? "sync" : rest.source === "agent" ? "agent" : "edit"), note);
   const touched = mapEntry(owner, saved.id);
   indexEntry(saved.id);
   for (const id of touched) indexObject(id);
+  if (changed)
+    try {
+      checkFreshness(saved.id);
+    } catch (err) {
+      console.warn("[freshness]", err);
+    }
   return saved;
+}
+
+interface HubEdit {
+  /** Hash of the body the source app last sent, so we know when the source changed underneath. */
+  source_hash: string;
+  by: string;
+  at: string;
+}
+
+/* ───────────── version history ───────────── */
+
+export interface EntryVersion {
+  version: number;
+  title: string;
+  body: string | null;
+  changed_by: string | null;
+  changed_by_name: string | null;
+  change_kind: string;
+  note: string | null;
+  created_at: string;
+}
+
+function recordVersion(entryId: string, changedBy: string | null, kind: string, note?: string): boolean {
+  const cur = db.prepare("SELECT title, body FROM entries WHERE id = ?").get(entryId) as { title: string; body: string | null } | undefined;
+  if (!cur) return false;
+  const last = db.prepare("SELECT version, title, body FROM entry_versions WHERE entry_id = ? ORDER BY version DESC LIMIT 1").get(entryId) as
+    | { version: number; title: string; body: string | null }
+    | undefined;
+  if (last && last.title === cur.title && (last.body ?? "") === (cur.body ?? "")) return false;
+  db.prepare("INSERT INTO entry_versions (entry_id, version, title, body, changed_by, change_kind, note) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    entryId,
+    (last?.version ?? 0) + 1,
+    cur.title,
+    cur.body,
+    changedBy,
+    kind,
+    note ?? null
+  );
+  return true;
+}
+
+/** An item the viewer may read, or undefined. */
+export function getEntryFor(viewer: User, entryId: string): Entry | undefined {
+  const row = db
+    .prepare(`SELECT e.*, u.name AS owner_name FROM entries e JOIN users u ON u.id = e.owner_id WHERE e.id = ? AND ${ENTRY_VISIBLE}`)
+    .get(entryId, ...vis(viewer));
+  return row ? toEntry(row as never) : undefined;
+}
+
+export function listEntryVersions(viewer: User, entryId: string): EntryVersion[] {
+  if (!getEntryFor(viewer, entryId)) return [];
+  return db
+    .prepare(
+      `SELECT v.version, v.title, v.body, v.changed_by, u.name AS changed_by_name, v.change_kind, v.note, v.created_at
+       FROM entry_versions v LEFT JOIN users u ON u.id = v.changed_by WHERE v.entry_id = ? ORDER BY v.version DESC`
+    )
+    .all(entryId) as unknown as EntryVersion[];
+}
+
+/**
+ * Change an item's body in Memory (an approved doc update, or a restore). Keeps a version, and
+ * remembers what the source app last said so a re-sync doesn't undo the edit.
+ */
+export function editEntryBody(actor: User, entryId: string, body: string, kind: "approved_update" | "restore" | "edit", note?: string) {
+  const row = db.prepare("SELECT owner_id, body, meta FROM entries WHERE id = ?").get(entryId) as { owner_id: string; body: string | null; meta: string } | undefined;
+  if (!row) throw new Error("Item not found");
+  const meta = JSON.parse(row.meta || "{}");
+  const prev = meta.hub_edit as HubEdit | undefined;
+  meta.hub_edit = { source_hash: prev?.source_hash ?? textHash(row.body ?? ""), by: actor.id, at: new Date().toISOString() } satisfies HubEdit;
+  db.prepare("UPDATE entries SET body = ?, meta = ?, updated_at = datetime('now') WHERE id = ?").run(body, JSON.stringify(meta), entryId);
+  recordVersion(entryId, actor.id, kind, note);
+  const owner = db.prepare("SELECT * FROM users WHERE id = ?").get(row.owner_id) as unknown as User;
+  const touched = mapEntry(owner, entryId);
+  indexEntry(entryId);
+  for (const id of touched) indexObject(id);
 }
 
 function upsertObject(type: ObjectType, key: string, title: string, props: Record<string, string | undefined> = {}, base: "org" | null = null): string {

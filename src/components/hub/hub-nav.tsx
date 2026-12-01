@@ -17,7 +17,9 @@ export function HubNav() {
   const params = useSearchParams();
   const active = pathname.startsWith("/hub/skills")
     ? "skills"
-    : pathname.startsWith("/hub/memory")
+    : pathname.startsWith("/hub/workflows")
+      ? "workflows"
+      : pathname.startsWith("/hub/memory")
       ? "memory"
       : pathname.startsWith("/hub/settings")
         ? "settings"

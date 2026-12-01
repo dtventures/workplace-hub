@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Bot, Search, Sparkles, X } from "lucide-react";
+import { Bot, Search, ShieldCheck, Sparkles, X } from "lucide-react";
 import { suggestWorkflows } from "@/lib/suggestions";
+import { listDocUpdates } from "@/lib/freshness";
+import { pendingReviews } from "@/lib/skills";
 import { requireUser } from "@/lib/session";
 import { env } from "@/lib/env";
 import { listApiTokens, queryEntries, teamOf, type User } from "@/lib/repo";
@@ -55,6 +57,8 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
   const def = sp.db ? typeBySlug(sp.db) : undefined;
   const active = sp.q ? "search" : sp.db === "items" ? "items" : def ? def.slug : "overview";
   const suggestions = suggestWorkflows(user).length;
+  const docUpdates = listDocUpdates(user, { mine: true });
+  const reviews = pendingReviews(user);
   let body: React.ReactNode;
   if (sp.q) body = <SearchResults q={sp.q} hits={await searchMemory(user, sp.q, { limit: 30 })} />;
   else if (sp.db === "items") body = <ItemsView user={user} sp={sp} />;
@@ -87,6 +91,27 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
             <Input name="q" defaultValue={sp.q} placeholder="Search memory" aria-label="Search memory" className="bg-background pl-8" />
           </form>
         </div>
+        {!sp.q && !sp.db && docUpdates.length + reviews.length > 0 && (
+          <Card className="gap-3 border-amber-300 py-4 dark:border-amber-700" data-testid="needs-review">
+            <CardContent className="space-y-2 px-4">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <ShieldCheck className="size-4" /> Needs your review
+              </div>
+              {docUpdates.map((u) => (
+                <Link key={u.id} href={u.object_id ? `/hub/memory/${u.object_id}` : "/hub?db=documents"} className="hover:bg-accent/60 -mx-2 block rounded-md px-2 py-1.5 text-sm">
+                  <span className="font-medium">{u.doc_title}</span> may be out of date
+                  <span className="text-muted-foreground block truncate text-xs">{u.reason}</span>
+                </Link>
+              ))}
+              {reviews.map((r) => (
+                <Link key={r.id} href={`/hub/skills/${r.skill_slug}`} className="hover:bg-accent/60 -mx-2 block rounded-md px-2 py-1.5 text-sm">
+                  <span className="font-medium">{r.skill_name}</span> result for {r.requester_name} is waiting for you
+                  <span className="text-muted-foreground block truncate text-xs">{r.input}</span>
+                </Link>
+              ))}
+            </CardContent>
+          </Card>
+        )}
         {!sp.q && !sp.db && suggestions > 0 && (
           <Link href="/hub?tab=workflows" className="bg-card hover:bg-accent/50 flex items-center gap-3 rounded-xl border p-4 text-sm transition-colors" data-testid="suggestion-banner">
             <Sparkles className="size-4 shrink-0" />

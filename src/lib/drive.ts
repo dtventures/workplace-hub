@@ -150,3 +150,20 @@ export function formatBytes(n: number): string {
 export function filesForRun(runId: string): DriveFile[] {
   return db.prepare("SELECT f.*, u.name AS owner_name FROM files f JOIN users u ON u.id = f.owner_id WHERE f.skill_run_id = ?").all(runId) as unknown as DriveFile[];
 }
+
+/**
+ * Results under review are saved in the reviewer's Drive first. Approving hands the files to the
+ * person who asked, moving them (and their Memory items) into that person's Generated folder.
+ */
+export function handOverRunFiles(runId: string, to: User) {
+  for (const f of filesForRun(runId)) {
+    db.prepare("UPDATE files SET owner_id = ?, team = ?, visibility = 'private' WHERE id = ?").run(to.id, teamOf(to), f.id);
+    if (f.entry_id)
+      db.prepare("UPDATE entries SET owner_id = ?, team = ?, visibility = 'private', location = ? WHERE id = ?").run(
+        to.id,
+        teamOf(to),
+        driveLocation(to, "private", "generated"),
+        f.entry_id
+      );
+  }
+}

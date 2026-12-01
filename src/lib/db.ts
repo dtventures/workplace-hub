@@ -230,7 +230,59 @@ const MIGRATIONS: string[] = [
      text_hash TEXT NOT NULL,
      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
      PRIMARY KEY (ref, model)
-   );`
+   );`,
+  `-- Workflow results, human review on skills, roles, version history, doc freshness, audit log.
+   ALTER TABLE workflow_runs ADD COLUMN task_entry_ids TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE skill_runs ADD COLUMN workflow_run_id TEXT;
+   -- NULL: no review needed. 'pending' until the skill's manager approves or sends it back.
+   ALTER TABLE skill_runs ADD COLUMN review_status TEXT CHECK (review_status IN ('pending','approved','changes_requested'));
+   ALTER TABLE skill_runs ADD COLUMN reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL;
+   ALTER TABLE skill_runs ADD COLUMN review_note TEXT;
+   ALTER TABLE skills ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN access TEXT NOT NULL DEFAULT 'member' CHECK (access IN ('admin','member'));
+   UPDATE users SET access = 'admin' WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1);
+   -- Every distinct version of an item's title and body, newest last.
+   CREATE TABLE entry_versions (
+     id INTEGER PRIMARY KEY,
+     entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+     version INTEGER NOT NULL,
+     title TEXT NOT NULL,
+     body TEXT,
+     changed_by TEXT,
+     change_kind TEXT NOT NULL DEFAULT 'sync',
+     note TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE (entry_id, version)
+   );
+   -- Drafted fixes for documents whose facts newer items contradict. The doc's owner decides.
+   CREATE TABLE doc_updates (
+     id TEXT PRIMARY KEY,
+     entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+     evidence_entry_id TEXT REFERENCES entries(id) ON DELETE SET NULL,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     old_text TEXT NOT NULL,
+     new_text TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     detector TEXT NOT NULL DEFAULT 'rules',
+     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','dismissed')),
+     decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+     decided_at TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE (entry_id, old_text, new_text)
+   );
+   CREATE INDEX doc_updates_owner ON doc_updates(owner_id, status);
+   -- Who did what, from where (web, api, mcp, agent, system). Admins read it in Settings.
+   CREATE TABLE audit_log (
+     id INTEGER PRIMARY KEY,
+     actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+     actor_label TEXT NOT NULL,
+     via TEXT NOT NULL,
+     action TEXT NOT NULL,
+     target TEXT,
+     detail TEXT NOT NULL DEFAULT '{}',
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX audit_log_time ON audit_log(id DESC);`
 ];
 
 function open(): DatabaseSync {

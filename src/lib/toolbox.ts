@@ -9,6 +9,7 @@ import { parseLocation } from "./routing";
 import { matchSkills } from "./skills";
 import { saveFile } from "./drive";
 import { randomUUID } from "node:crypto";
+import { audit, type Via } from "./audit";
 
 /**
  * The toolbox: built-in tools every skill, workflow and agent can call through the hub
@@ -209,10 +210,23 @@ export function describeTools() {
   }));
 }
 
-export async function callTool(user: User, name: string, input: unknown) {
+/** Run a tool as `user`. Every call lands in the audit log with where it came from. */
+export async function callTool(user: User, name: string, input: unknown, via: Via = "api") {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw Object.assign(new Error(`Unknown tool ${name}`), { status: 404 });
   const parsed = tool.input.safeParse(input ?? {});
   if (!parsed.success) throw Object.assign(new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")), { status: 400 });
-  return (tool as ToolDef).run(user, parsed.data);
+  // Log what was asked for, not the content written.
+  const d = parsed.data as Record<string, unknown>;
+  const summary = Object.fromEntries(
+    ["query", "type", "id", "url", "location", "title", "name", "task", "visibility"].filter((k) => d[k] !== undefined).map((k) => [k, String(d[k]).slice(0, 200)])
+  );
+  try {
+    const result = await (tool as ToolDef).run(user, parsed.data);
+    audit(user, via, `tool.${name}`, null, summary);
+    return result;
+  } catch (e) {
+    audit(user, via, `tool.${name}`, null, { ...summary, error: e instanceof Error ? e.message.slice(0, 200) : "failed" });
+    throw e;
+  }
 }

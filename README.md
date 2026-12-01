@@ -104,6 +104,17 @@ Create a token in **Hub → Agents**, then send `Authorization: Bearer hub_…`.
 | GET/DELETE | `/api/v1/files/:id` | Download / delete a file |
 | GET | `/api/v1/tools` | Toolbox: tool names, descriptions, JSON input schemas, readiness |
 | POST | `/api/v1/tools/:name` | Call a tool `{ input }` |
+| POST | `/api/mcp` | MCP server (Streamable HTTP, JSON-RPC): the toolbox as MCP tools plus `memory_ontology` |
+
+### Any agent, over MCP
+
+Point Claude, ChatGPT, Cursor or any MCP client at `/api/mcp` with `Authorization: Bearer hub_…`:
+
+```
+claude mcp add --transport http hub https://your-hub/api/mcp --header "Authorization: Bearer hub_…"
+```
+
+Every tool runs as the token's owner, so outside agents see exactly what that person can see, and every call is in the audit log.
 
 ### Skills
 
@@ -113,11 +124,23 @@ Repeatable work shouldn't live as a skill on each person's laptop, where it can 
 2. Match → route the task to the skill.
 3. No match → do it, then ask the user "make this a skill?" and `POST /skills` on yes.
 
+Turn on **Review results before they go out** on a skill to hold every result (and its files) until the manager approves it or sends it back with a note; a sent-back run is queued again and the worker sees the note when it claims it.
+
 Not built yet: the worker runtime that executes runs (runs queue until a worker claims them).
 
 ### Workflows
 
 A workflow is a trigger plus steps. Triggers are **scheduled** (daily, weekdays, weekly, every two weeks, monthly, in the owner's time zone) or **event-driven** (a Slack message, an assigned PR or issue, a new meeting, knowledge added, a new teammate…). Each step runs a skill or drops a task in the owner's inbox. The hub suggests workflows from the team template, what teammates run, recurring meetings on your calendar, and skills you keep running by hand.
+
+Each workflow has a results page (`/hub/workflows/:id`) with every run, each step's output and generated files. Results also land in the owner's Memory inbox (`people/<handle>/inbox/workflows`) so their agent can pick them up.
+
+### Keeping docs current
+
+When a new item says a fact changed ("deploys now go through `make ship` instead of `make deploy`"), the hub finds documents that still say the old thing and drafts the fix. The doc's owner sees it under **Needs your review** and approves or dismisses it in one click. Approving edits the doc in Memory, keeps a version, and survives re-syncs until the source app's copy changes. Phrase rules always run; with `ANTHROPIC_API_KEY` set, Claude (`claude-opus-5-5`, server-side refusal fallbacks enabled) also reads each new item next to related docs. A fix is only drafted when the doc's owner can see the evidence, so suggestions never leak private items.
+
+### Permissions, history and audit
+
+Every document keeps its versions (who changed it, how) with one-click restore. The first person to sign in is an admin; admins manage roles and read the audit log (Settings), which records web, API, MCP and hub actions. SSO and SCIM plug in once an identity provider is connected.
 
 ### Drive and the toolbox
 

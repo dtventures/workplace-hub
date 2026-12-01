@@ -118,6 +118,7 @@ export const slackConnector: ConnectorDefinition = {
       { externalId: "msg:C1:1", stream: "messages", kind: "message", title: `#team-${team}`, body: `Welcome ${profile.name.split(" ")[0]}! Your onboarding buddy is Maya.`, author: "Priya", occurredAt: hoursAgo(0.5) },
       { externalId: "msg:C1:2", stream: "messages", kind: "message", title: `#team-${team}`, body: "Standup moved to 10:15 tomorrow because of the all-hands.", author: "Jordan", occurredAt: hoursAgo(4) },
       { externalId: "msg:C1:3", stream: "messages", kind: "message", title: `#team-${team}`, body: "Northwind wants the migration dry run before their launch. Can the ingest pipeline handle 2x volume?", author: "Priya", occurredAt: hoursAgo(3) },
+      { externalId: "msg:C1:4", stream: "messages", kind: "message", title: `#team-${team}`, body: "Heads up: deploys now go through `make ship` instead of `make deploy`. The old target is gone.", author: "Jordan", occurredAt: hoursAgo(5) },
       { externalId: "dm:D1:1", stream: "dms", kind: "message", title: "DM with Maya", body: "Happy to pair on your first PR tomorrow. 2pm work?", author: "Maya", occurredAt: hoursAgo(1) },
       { externalId: "msg:C2:1", stream: "messages", kind: "message", title: "#announcements", body: "Q1 planning docs are due Friday. Template is in Notion.", author: "Ops", occurredAt: hoursAgo(28) },
     ];

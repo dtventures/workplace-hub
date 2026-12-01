@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { describeSchedule, nextRun, type Schedule } from "./schedule";
 import { eventById } from "./events-catalog";
-import { getSkill, requestRun } from "./skills";
+import { getRun, getSkill, requestRun, visibleOutput, type SkillRun } from "./skills";
+import { filesForRun, type DriveFile } from "./drive";
 import { getUser, recordEvent, teamOf, type User } from "./repo";
 import { saveToMemory } from "./memory";
 
@@ -124,20 +125,23 @@ const fill = (tpl: string, vars: Record<string, string | undefined>) =>
 export function runWorkflow(w: Pick<Workflow, "id" | "owner_id" | "name" | "steps">, cause: string, vars: Record<string, string | undefined> = {}) {
   const owner = getUser(w.owner_id);
   if (!owner) return [];
+  const runId = randomUUID();
+  db.prepare("INSERT INTO workflow_runs (id, workflow_id, cause) VALUES (?, ?, ?)").run(runId, w.id, cause);
   const ids: string[] = [];
+  const tasks: string[] = [];
   for (const step of w.steps) {
     const input = fill(step.prompt, vars);
     if (step.skillId) {
       try {
-        ids.push(requestRun(owner, step.skillId, input, `workflow: ${w.name}`).id);
+        ids.push(requestRun(owner, step.skillId, input, `workflow: ${w.name}`, runId).id);
         continue;
       } catch {
         // Skill removed or paused: fall back to the owner's agent so the work isn't lost.
       }
     }
-    saveToMemory(owner, {
+    const saved = saveToMemory(owner, {
       visibility: "private",
-      location: `people/${owner.handle}/inbox/workflows`,
+      location: inboxOf(owner),
       source: "agent",
       connectorId: "workflow",
       externalId: randomUUID(),
@@ -147,17 +151,111 @@ export function runWorkflow(w: Pick<Workflow, "id" | "owner_id" | "name" | "step
       body: input,
       author: "Workflow",
       occurredAt: new Date().toISOString(),
+      meta: { workflowId: w.id, workflowRunId: runId },
     });
+    tasks.push(saved.id);
   }
-  db.prepare("INSERT INTO workflow_runs (id, workflow_id, cause, skill_run_ids) VALUES (?, ?, ?, ?)").run(
-    randomUUID(),
-    w.id,
-    cause,
-    JSON.stringify(ids)
-  );
+  db.prepare("UPDATE workflow_runs SET skill_run_ids = ?, task_entry_ids = ? WHERE id = ?").run(JSON.stringify(ids), JSON.stringify(tasks), runId);
   db.prepare("UPDATE workflows SET last_run_at = datetime('now') WHERE id = ?").run(w.id);
-  recordEvent(owner, "workflow.ran", { name: w.name, cause });
+  recordEvent(owner, "workflow.ran", { name: w.name, cause, workflow: w.id });
   return ids;
+}
+
+const inboxOf = (owner: Pick<User, "handle">) => `people/${owner.handle}/inbox/workflows`;
+
+/**
+ * A skill run that a workflow started has a result the owner may see (it finished, and passed
+ * review if the skill needs one). Save it to the owner's Memory inbox so their agent and search
+ * find it, and tell them.
+ */
+export function deliverWorkflowResult(skillRunId: string) {
+  const run = getRun(skillRunId);
+  if (!run?.workflow_run_id || run.status === "queued" || run.status === "running") return;
+  const wf = db
+    .prepare("SELECT w.id, w.name, w.owner_id FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.id = ?")
+    .get(run.workflow_run_id) as { id: string; name: string; owner_id: string } | undefined;
+  const owner = wf && getUser(wf.owner_id);
+  if (!wf || !owner) return;
+  const skill = getSkill(owner, run.skill_id);
+  saveToMemory(owner, {
+    visibility: "private",
+    location: inboxOf(owner),
+    source: "agent",
+    connectorId: "workflow",
+    externalId: `result:${run.id}`,
+    kind: "document",
+    title: `${wf.name}: ${run.status === "failed" ? "failed" : "result"} from ${skill?.name ?? "a skill"}`,
+    body: run.status === "failed" ? `The run failed: ${run.error ?? "no details"}` : (run.output ?? ""),
+    author: skill ? `${skill.name} skill` : "Workflow",
+    occurredAt: new Date().toISOString(),
+    meta: { workflowId: wf.id, workflowRunId: run.workflow_run_id, skillRunId: run.id },
+  });
+  recordEvent(owner, "workflow.result_ready", { name: wf.name, workflow: wf.id, skill: skill?.name, failed: run.status === "failed" });
+}
+
+export interface WorkflowRunView {
+  id: string;
+  cause: string;
+  created_at: string;
+  steps: (
+    | {
+        kind: "skill";
+        run_id: string;
+        skill_name: string;
+        skill_slug: string | null;
+        status: SkillRun["status"];
+        review_status: SkillRun["review_status"];
+        output: string | null;
+        error: string | null;
+        completed_at: string | null;
+        files: DriveFile[];
+      }
+    | { kind: "agent"; entry_id: string; title: string; object_id: string | null }
+  )[];
+}
+
+export function getWorkflow(viewer: User, id: string): Workflow | undefined {
+  return listWorkflows(viewer).find((w) => w.id === id);
+}
+
+/** Every run of a workflow, newest first, with what each step produced. */
+export function listWorkflowRuns(viewer: User, workflowId: string, limit = 30): WorkflowRunView[] {
+  const w = getWorkflow(viewer, workflowId);
+  if (!w) return [];
+  const rows = db
+    .prepare("SELECT * FROM workflow_runs WHERE workflow_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
+    .all(w.id, limit) as { id: string; cause: string; created_at: string; skill_run_ids: string; task_entry_ids: string }[];
+  const mine = w.owner_id === viewer.id;
+  return rows.map((r) => {
+    const steps: WorkflowRunView["steps"] = [];
+    for (const runId of JSON.parse(r.skill_run_ids) as string[]) {
+      const run = getRun(runId);
+      if (!run) continue;
+      const skill = getSkill(viewer, run.skill_id);
+      steps.push({
+        kind: "skill",
+        run_id: run.id,
+        skill_name: skill?.name ?? "Removed skill",
+        skill_slug: skill?.slug ?? null,
+        status: run.status,
+        review_status: run.review_status,
+        output: mine && skill ? visibleOutput(viewer, run, skill) : null,
+        error: mine ? run.error : null,
+        completed_at: run.completed_at,
+        files: mine && (!run.review_status || run.review_status === "approved") ? filesForRun(run.id) : [],
+      });
+    }
+    if (mine)
+      for (const entryId of JSON.parse(r.task_entry_ids || "[]") as string[]) {
+        const e = db
+          .prepare(
+            "SELECT e.title, (SELECT object_id FROM entry_objects eo WHERE eo.entry_id = e.id AND eo.role = 'record' LIMIT 1) AS object_id FROM entries e WHERE e.id = ?"
+          )
+          .get(entryId) as { title: string; object_id: string | null } | undefined;
+        if (e) steps.push({ kind: "agent", entry_id: entryId, title: e.title, object_id: e.object_id });
+      }
+    return { id: r.id, cause: r.cause, created_at: r.created_at, steps };
+  });
 }
 
 /** Scheduler tick: run every active scheduled workflow that's due, then book its next run. */

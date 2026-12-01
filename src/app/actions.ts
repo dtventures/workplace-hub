@@ -17,13 +17,17 @@ import {
   updateProfile,
   upsertUserByEmail,
   getUser,
+  isAdmin,
 } from "@/lib/repo";
-import { pruneObjects, syncDirectory } from "@/lib/memory";
+import { editEntryBody, getEntryFor, listEntryVersions, pruneObjects, syncDirectory } from "@/lib/memory";
+import { audit, setAccess } from "@/lib/audit";
+import { decideDocUpdate } from "@/lib/freshness";
+import { handOverRunFiles } from "@/lib/drive";
 import { getConnector, resolveStreamSettings } from "@/lib/connectors/registry";
 import { syncConnector } from "@/lib/intake";
-import { createSkill, findManagedByName, publishVersion } from "@/lib/skills";
+import { createSkill, findManagedByName, publishVersion, reviewRun, setReviewRequired } from "@/lib/skills";
 import { parseSkillMd } from "@/lib/skill-md";
-import { createWorkflow, deleteWorkflow, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
+import { createWorkflow, deleteWorkflow, deliverWorkflowResult, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
 import { setSuggestionState, suggestWorkflows } from "@/lib/suggestions";
 import { setUpHubForTeam } from "@/lib/team-setup";
 import { TOOL_NAMES } from "@/lib/toolbox";
@@ -176,7 +180,7 @@ export async function runWorkflowNow(id: string): Promise<FormState> {
   if (!w) return { error: "Workflow not found" };
   const ids = runWorkflow(w, "Run manually", { title: "Manual run" });
   revalidatePath("/hub");
-  return { ok: ids.length ? `Queued ${ids.length} skill run${ids.length === 1 ? "" : "s"}` : "Sent to your agent's inbox" };
+  return { ok: ids.length ? `Queued ${ids.length} skill run${ids.length === 1 ? "" : "s"}. Results show under Results.` : "Sent to your agent's inbox" };
 }
 
 const workflowSchema = z.object({
@@ -306,4 +310,69 @@ export async function requestApp(appId: string): Promise<FormState> {
   if (!app) return { error: "Unknown app" };
   recordEvent(user, "app.requested", { app: app.id, name: app.name }, "org");
   return { ok: `Requested ${app.name}` };
+}
+
+/* ───────────── review, doc freshness, roles, versions ───────────── */
+
+export async function setSkillReview(skillId: string, on: boolean): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    setReviewRequired(user, skillId, on);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't change review" };
+  }
+  audit(user, "web", on ? "skill.review_on" : "skill.review_off", skillId);
+  revalidatePath("/hub", "layout");
+  return { ok: on ? "Results now wait for your approval" : "Results go straight to the requester" };
+}
+
+export async function reviewSkillRun(runId: string, decision: "approve" | "send_back", note?: string): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    const run = reviewRun(user, runId, decision, note?.slice(0, 2000));
+    if (decision === "approve") {
+      const requester = getUser(run.requester_id);
+      if (requester) handOverRunFiles(run.id, requester);
+      deliverWorkflowResult(run.id);
+    }
+    audit(user, "web", decision === "approve" ? "skill.run_approved" : "skill.run_sent_back", runId, { note });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't save review" };
+  }
+  revalidatePath("/hub", "layout");
+  return { ok: decision === "approve" ? "Approved and sent" : "Sent back with your note" };
+}
+
+export async function decideDocUpdateAction(id: string, decision: "approve" | "dismiss"): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    const status = decideDocUpdate(user, id, decision);
+    revalidatePath("/hub", "layout");
+    return { ok: status === "approved" ? "Doc updated" : decision === "approve" ? "The doc already changed, so this was dismissed" : "Dismissed" };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't update the doc" };
+  }
+}
+
+export async function restoreVersion(entryId: string, version: number): Promise<FormState> {
+  const user = await requireUser();
+  const e = getEntryFor(user, entryId);
+  if (!e || (e.owner_id !== user.id && !isAdmin(user))) return { error: "Only the owner or an admin can restore" };
+  const v = listEntryVersions(user, entryId).find((x) => x.version === version);
+  if (!v) return { error: "Version not found" };
+  editEntryBody(user, entryId, v.body ?? "", "restore", `Restored version ${version}`);
+  audit(user, "web", "doc.restored", entryId, { version });
+  revalidatePath("/hub", "layout");
+  return { ok: `Restored version ${version}` };
+}
+
+export async function setMemberAccess(userId: string, access: "admin" | "member"): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    setAccess(user, userId, access);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't change role" };
+  }
+  revalidatePath("/hub/settings");
+  return { ok: "Role updated" };
 }

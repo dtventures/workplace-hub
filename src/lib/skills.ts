@@ -38,6 +38,8 @@ export interface Skill {
   status: SkillStatus;
   created_at: string;
   updated_at: string;
+  /** When on, the manager approves each result before the requester sees it. */
+  review_required: boolean;
   instructions?: string;
   stats?: { runs: number; succeeded: number; failed: number; queued: number; up: number; down: number };
 }
@@ -57,10 +59,14 @@ export interface SkillRun {
   feedback: string | null;
   created_at: string;
   completed_at: string | null;
+  workflow_run_id: string | null;
+  review_status: "pending" | "approved" | "changes_requested" | null;
+  review_note: string | null;
+  reviewed_by: string | null;
 }
 
-type SkillRow = Omit<Skill, "triggers" | "tools"> & { triggers: string; tools: string };
-const toSkill = (r: SkillRow): Skill => ({ ...r, triggers: JSON.parse(r.triggers), tools: JSON.parse(r.tools || "[]") });
+type SkillRow = Omit<Skill, "triggers" | "tools" | "review_required"> & { triggers: string; tools: string; review_required: number };
+const toSkill = (r: SkillRow): Skill => ({ ...r, triggers: JSON.parse(r.triggers), tools: JSON.parse(r.tools || "[]"), review_required: Boolean(r.review_required) });
 
 const VISIBLE = "(f.visibility = 'org' OR f.team = ?)";
 
@@ -189,18 +195,19 @@ export function publishVersion(
   return version;
 }
 
-export function requestRun(requester: User, skillId: string, input: string, via?: string): SkillRun {
+export function requestRun(requester: User, skillId: string, input: string, via?: string, workflowRunId?: string): SkillRun {
   const f = getSkill(requester, skillId);
   if (!f) throw new Error("Skill not found");
   if (f.status !== "active") throw new Error(`${f.name} is ${f.status}`);
   const id = randomUUID();
-  db.prepare("INSERT INTO skill_runs (id, skill_id, version, requester_id, via, input) VALUES (?, ?, ?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO skill_runs (id, skill_id, version, requester_id, via, input, workflow_run_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     id,
     f.id,
     f.current_version,
     requester.id,
     via ?? null,
-    input
+    input,
+    workflowRunId ?? null
   );
   recordEvent(requester, "skill.requested", { name: f.name, slug: f.slug, run: id, via });
   return getRun(id)!;
@@ -215,11 +222,12 @@ export function getRun(id: string): SkillRun | undefined {
 export function listRuns(viewer: User, skillId: string, limit = 25): SkillRun[] {
   const f = getSkill(viewer, skillId);
   if (!f) return [];
-  return db
+  const rows = db
     .prepare(
       "SELECT r.*, u.name AS requester_name FROM skill_runs r JOIN users u ON u.id = r.requester_id WHERE r.skill_id = ? ORDER BY r.created_at DESC LIMIT ?"
     )
     .all(f.id, limit) as unknown as SkillRun[];
+  return rows.map((r) => ({ ...r, output: visibleOutput(viewer, r, f) }));
 }
 
 /** Workers (the skill's own agent runtime) claim the oldest queued run atomically. */
@@ -239,10 +247,63 @@ export function claimRun(skillId: string): (SkillRun & { instructions: string; t
   return { ...row, instructions: v.instructions, tools: JSON.parse(tools) as string[] };
 }
 
-export function completeRun(runId: string, result: { output?: string; error?: string }) {
+/**
+ * Record a result. Returns true when it can go to the requester now, false when it waits for
+ * the manager's review (skills with review_required).
+ */
+export function completeRun(runId: string, result: { output?: string; error?: string }): boolean {
+  const reviewed = db
+    .prepare("SELECT s.review_required FROM skill_runs r JOIN skills s ON s.id = r.skill_id WHERE r.id = ?")
+    .get(runId) as { review_required: number } | undefined;
+  const hold = Boolean(reviewed?.review_required) && !result.error;
   db.prepare(
-    "UPDATE skill_runs SET status = ?, output = ?, error = ?, completed_at = datetime('now') WHERE id = ? AND status IN ('queued','running')"
-  ).run(result.error ? "failed" : "succeeded", result.output ?? null, result.error ?? null, runId);
+    `UPDATE skill_runs SET status = ?, output = ?, error = ?, completed_at = datetime('now'),
+       review_status = CASE WHEN ? THEN 'pending' ELSE review_status END
+     WHERE id = ? AND status IN ('queued','running')`
+  ).run(result.error ? "failed" : "succeeded", result.output ?? null, result.error ?? null, hold ? 1 : 0, runId);
+  return !hold;
+}
+
+/** The output a viewer may see: results waiting for review are only shown to the skill's manager. */
+export function visibleOutput(viewer: User, run: SkillRun, skill: Pick<Skill, "manager_id">): string | null {
+  if ((run.review_status === "pending" || run.review_status === "changes_requested") && viewer.id !== skill.manager_id) return null;
+  return run.output;
+}
+
+export function setReviewRequired(manager: User, skillId: string, on: boolean) {
+  const f = getSkill(manager, skillId);
+  if (!f || f.manager_id !== manager.id) throw new Error("Only the skill's owner can change review");
+  db.prepare("UPDATE skills SET review_required = ? WHERE id = ?").run(on ? 1 : 0, f.id);
+}
+
+/**
+ * The manager approves a held result (it goes to the requester) or sends it back with a note
+ * (the run is queued again and the worker sees the note when it claims it).
+ */
+export function reviewRun(manager: User, runId: string, decision: "approve" | "send_back", note?: string): SkillRun {
+  const run = getRun(runId);
+  const f = run && getSkill(manager, run.skill_id);
+  if (!run || !f) throw new Error("Run not found");
+  if (f.manager_id !== manager.id) throw new Error("Only the skill's owner can review results");
+  if (run.review_status !== "pending") throw new Error("This result isn't waiting for review");
+  if (decision === "approve")
+    db.prepare("UPDATE skill_runs SET review_status = 'approved', reviewed_by = ?, review_note = ? WHERE id = ?").run(manager.id, note ?? null, runId);
+  else
+    db.prepare(
+      "UPDATE skill_runs SET status = 'queued', review_status = 'changes_requested', reviewed_by = ?, review_note = ?, completed_at = NULL WHERE id = ?"
+    ).run(manager.id, note || "Please revise.", runId);
+  recordEvent(manager, decision === "approve" ? "skill.run_approved" : "skill.run_sent_back", { name: f.name, slug: f.slug, run: runId });
+  return getRun(runId)!;
+}
+
+export function pendingReviews(manager: User): (SkillRun & { skill_name: string; skill_slug: string })[] {
+  return db
+    .prepare(
+      `SELECT r.*, u.name AS requester_name, s.name AS skill_name, s.slug AS skill_slug FROM skill_runs r
+       JOIN skills s ON s.id = r.skill_id JOIN users u ON u.id = r.requester_id
+       WHERE s.manager_id = ? AND r.review_status = 'pending' ORDER BY r.completed_at DESC`
+    )
+    .all(manager.id) as never[];
 }
 
 /** Requesters rate results; managers (or an improver agent) use this to decide what to change. */

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowLeft, Download, FileText, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { getSkill, listRuns, listVersions } from "@/lib/skills";
 import { TOOLS } from "@/lib/toolbox";
@@ -10,8 +10,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { RelativeTime } from "@/components/hub/relative-time";
 import { PublishVersion } from "./publish-version";
+import { ReviewToggle, RunReview } from "@/components/hub/review-client";
+import { filesForRun } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
+
+/** Generated files are listed as links below the output, so drop their raw URLs from it. */
+const withoutFileLinks = (out: string) => out.replace(/^\/api\/v1\/files\/[\w-]+\s*$/gm, "").trim();
+
+const REVIEW: Record<string, string> = { pending: "Waiting for review", approved: "Approved", changes_requested: "Sent back" };
 
 const STATUS: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   succeeded: "secondary",
@@ -47,6 +54,12 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
             <p className="text-muted-foreground text-sm">
               {isManager ? "You own this skill" : `Owned by ${skill.manager_name}`} ·{" "}
               {skill.visibility === "org" ? "Everyone can use it" : `Team ${skill.team}`} · {runs.length} recent runs
+              {skill.review_required && (
+                <>
+                  {" "}
+                  · <ShieldCheck className="inline size-3.5" /> Results are reviewed
+                </>
+              )}
             </p>
           </div>
           <Button variant="outline" asChild>
@@ -79,9 +92,9 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                 {runs.length === 0 ? (
                   <p className="text-muted-foreground text-sm">No runs yet.</p>
                 ) : (
-                  <ul className="divide-y">
+                  <ul className="divide-y" data-testid="runs">
                     {runs.map((r) => (
-                      <li key={r.id} className="space-y-1 py-3 text-sm">
+                      <li key={r.id} className="space-y-1 py-3 text-sm" data-testid="run">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant={STATUS[r.status]}>{r.status}</Badge>
                           <span className="font-medium">{r.requester_name}</span>
@@ -94,6 +107,31 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                           {r.rating === -1 && <ThumbsDown className="text-destructive size-3.5" />}
                         </div>
                         <p className="text-muted-foreground line-clamp-2">{r.input}</p>
+                        {r.review_status && (
+                          <Badge variant={r.review_status === "approved" ? "secondary" : "outline"}>
+                            <ShieldCheck /> {REVIEW[r.review_status]}
+                          </Badge>
+                        )}
+                        {r.review_status === "changes_requested" && r.review_note && (
+                          <p className="text-muted-foreground text-xs">Note: {r.review_note}</p>
+                        )}
+                        {r.output && withoutFileLinks(r.output) ? (
+                          <pre className="bg-muted mt-1 max-h-48 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap" data-testid="run-output">
+                            {withoutFileLinks(r.output)}
+                          </pre>
+                        ) : (
+                          r.review_status === "pending" && <p className="text-muted-foreground text-xs">The result is with the skill&apos;s owner for review.</p>
+                        )}
+                        {(isManager || r.requester_id === user.id) &&
+                          (r.review_status !== "pending" || isManager) &&
+                          filesForRun(r.id)
+                            .filter((f) => f.owner_id === user.id || isManager)
+                            .map((f) => (
+                              <a key={f.id} href={`/api/v1/files/${f.id}`} className="mr-3 inline-flex items-center gap-1 text-xs underline underline-offset-2">
+                                <FileText className="size-3.5" /> {f.name}
+                              </a>
+                            ))}
+                        {isManager && r.review_status === "pending" && <RunReview runId={r.id} />}
                         {r.error && <p className="text-destructive">{r.error}</p>}
                         {r.feedback && <p className="text-muted-foreground italic">&ldquo;{r.feedback}&rdquo;</p>}
                       </li>
@@ -150,6 +188,16 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                 ))}
               </CardContent>
             </Card>
+            {isManager && (
+              <Card data-testid="review-settings">
+                <CardHeader>
+                  <CardTitle>Human review</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ReviewToggle skillId={skill.id} on={skill.review_required} />
+                </CardContent>
+              </Card>
+            )}
             {isManager && <PublishVersion id={skill.id} current={skill.instructions ?? ""} />}
           </div>
         </div>

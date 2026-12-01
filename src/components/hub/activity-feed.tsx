@@ -51,6 +51,18 @@ function describe(e: HubEvent): string {
       return `turned on the ${p.name} workflow`;
     case "workflow.ran":
       return `'s ${p.name} workflow ran (${p.cause})`;
+    case "workflow.result_ready":
+      return `'s ${p.name} workflow has a ${p.failed ? "failed run" : "new result"}${p.skill ? ` from ${p.skill}` : ""}`;
+    case "skill.run_needs_review":
+      return `${p.name} has a result waiting for review`;
+    case "skill.run_approved":
+      return `approved a ${p.name} result`;
+    case "skill.run_sent_back":
+      return `sent a ${p.name} result back for changes`;
+    case "doc.update_suggested":
+      return `has a suggested update for "${p.title}"`;
+    case "doc.updated":
+      return `approved an update to "${p.title}"`;
     case "hub.set_up":
       return `got a hub set up for ${p.template} with ${p.skills} new skills and ${p.workflows} workflows`;
     default:

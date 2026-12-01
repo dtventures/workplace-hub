@@ -1,4 +1,6 @@
-import { CalendarClock, Sparkles, Zap } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CalendarClock, Sparkles, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { User } from "@/lib/repo";
 import { listWorkflows } from "@/lib/workflows";
 import { suggestWorkflows } from "@/lib/suggestions";
@@ -67,7 +69,9 @@ export function WorkflowsPanel({ user }: { user: User }) {
                 <CardHeader className="px-5">
                   <CardTitle className="flex items-center gap-2 text-sm">
                     {w.trigger_type === "schedule" ? <CalendarClock className="size-4" /> : <Zap className="size-4" />}
-                    {w.name}
+                    <Link href={`/hub/workflows/${w.id}`} className="hover:underline underline-offset-2" data-testid="workflow-link">
+                      {w.name}
+                    </Link>
                     {w.status === "paused" && <Badge variant="outline">Paused</Badge>}
                   </CardTitle>
                   <CardDescription className="text-xs">{w.trigger_label}</CardDescription>
@@ -75,6 +79,11 @@ export function WorkflowsPanel({ user }: { user: User }) {
                 <CardContent className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 px-5 text-xs">
                   <span>{w.skill_names?.join(", ")}</span>
                   <span>· {w.runs ?? 0} runs</span>
+                  {w.last_run_at && (
+                    <span>
+                      · last <RelativeTime iso={new Date(w.last_run_at.replace(" ", "T") + "Z").toISOString()} />
+                    </span>
+                  )}
                   {w.next_run_at && w.status === "active" && (
                     <span>
                       · next <RelativeTime iso={w.next_run_at} />
@@ -82,8 +91,13 @@ export function WorkflowsPanel({ user }: { user: User }) {
                   )}
                   {w.origin.startsWith("team:") && <Badge variant="outline" className="text-[10px]">From your team setup</Badge>}
                 </CardContent>
-                <div className="px-5">
+                <div className="flex flex-wrap items-center gap-2 px-5">
                   <WorkflowActions id={w.id} status={w.status} />
+                  <Button size="sm" variant="link" asChild className="px-1">
+                    <Link href={`/hub/workflows/${w.id}`}>
+                      Results <ArrowRight />
+                    </Link>
+                  </Button>
                 </div>
               </Card>
             ))}
@@ -97,7 +111,9 @@ export function WorkflowsPanel({ user }: { user: User }) {
               <div key={w.id} className="bg-card flex items-center gap-3 rounded-lg border px-4 py-3 text-sm">
                 {w.trigger_type === "schedule" ? <CalendarClock className="size-4" /> : <Zap className="size-4" />}
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium">{w.name}</div>
+                  <Link href={`/hub/workflows/${w.id}`} className="font-medium hover:underline">
+                    {w.name}
+                  </Link>
                   <div className="text-muted-foreground text-xs">
                     {w.trigger_label} · {w.owner_name}
                   </div>
