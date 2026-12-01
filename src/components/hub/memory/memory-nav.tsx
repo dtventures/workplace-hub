@@ -12,7 +12,7 @@ export function MemoryNav({ active, counts, items }: { active: string; counts: R
       aria-current={active === id ? "page" : undefined}
       className={cn(
         "flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap lg:w-full",
-        active === id ? "bg-background font-medium shadow-xs lg:shadow-none lg:bg-accent" : "text-muted-foreground hover:text-foreground hover:bg-accent/60"
+        active === id ? "bg-card font-medium shadow-xs lg:shadow-none lg:bg-accent" : "text-muted-foreground hover:text-foreground hover:bg-accent/60"
       )}
     >
       {icon}

@@ -55,7 +55,7 @@ curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/j
 curl -X POST -H "Authorization: Bearer ${shown}" -F file=@notes.pdf -F visibility=team ${baseUrl}/api/v1/files`;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

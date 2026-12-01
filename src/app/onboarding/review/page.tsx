@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Building2, FolderTree, Lock, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, FolderTree, Lock, Sparkles, Users } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { finishOnboarding } from "@/app/actions";
 import { locationCounts, teamOf } from "@/lib/repo";
@@ -112,19 +112,21 @@ export default async function ReviewStep() {
               </div>
             </div>
           </div>
-          <form action={finishOnboarding}>
-            <Button variant="secondary" type="submit">
-              Enter the hub
-            </Button>
-          </form>
         </CardContent>
       </Card>
 
-      <Button variant="ghost" asChild>
-        <Link href="/onboarding/sharing">
-          <ArrowLeft /> Back
-        </Link>
-      </Button>
+      <div className="step-actions">
+        <Button variant="ghost" asChild>
+          <Link href="/onboarding/sharing">
+            <ArrowLeft /> Back
+          </Link>
+        </Button>
+        <form action={finishOnboarding}>
+          <Button type="submit" data-testid="enter-hub">
+            Enter the hub <ArrowRight />
+          </Button>
+        </form>
+      </div>
     </div>
   );
 }

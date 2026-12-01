@@ -197,7 +197,7 @@ export function SlidesEditor({
 
       <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         <ol
-          className="bg-background flex shrink-0 gap-3 overflow-auto border-t p-3 md:w-52 md:flex-col md:border-t-0 md:border-r"
+          className="bg-card flex shrink-0 gap-3 overflow-auto border-t p-3 md:w-52 md:flex-col md:border-t-0 md:border-r"
           aria-label="Slides"
           data-testid="slide-list"
         >
@@ -239,7 +239,7 @@ export function SlidesEditor({
         </div>
       </div>
       {!readOnly && (
-        <div className="bg-background border-t px-4 py-2">
+        <div className="bg-card border-t px-4 py-2">
           <textarea
             value={slide.notes ?? ""}
             onChange={(e) => patch({ notes: e.target.value })}

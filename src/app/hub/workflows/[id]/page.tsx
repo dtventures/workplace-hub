@@ -121,7 +121,7 @@ export default async function WorkflowPage({ params }: { params: Promise<{ id: s
                           {s.review_status === "changes_requested" && <Badge variant="outline">Sent back for changes</Badge>}
                         </div>
                         {s.output && withoutFileLinks(s.output) && (
-                          <pre className="bg-background max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap" data-testid="workflow-output">
+                          <pre className="bg-card max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap" data-testid="workflow-output">
                             {withoutFileLinks(s.output)}
                           </pre>
                         )}

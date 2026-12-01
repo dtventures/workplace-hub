@@ -25,7 +25,7 @@ export function TextEditor({
           spellCheck={false}
           aria-label="File contents"
           data-testid="text-editor"
-          className="bg-background mx-auto block min-h-[70vh] w-full max-w-[960px] resize-y rounded-sm p-6 font-mono text-sm leading-6 shadow-sm ring-1 ring-black/5 outline-none"
+          className="bg-card mx-auto block min-h-[70vh] w-full max-w-[960px] resize-y rounded-sm p-6 font-mono text-sm leading-6 shadow-sm ring-1 ring-black/5 outline-none"
         />
       </div>
     </div>

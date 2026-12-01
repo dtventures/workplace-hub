@@ -54,7 +54,7 @@ export function VersionsButton({
       {open && (
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)}>
           <aside
-            className="bg-background absolute top-0 right-0 flex h-full w-full max-w-sm flex-col border-l shadow-xl"
+            className="bg-card absolute top-0 right-0 flex h-full w-full max-w-sm flex-col border-l shadow-xl"
             onClick={(e) => e.stopPropagation()}
             aria-label="Version history"
             data-testid="versions-panel"

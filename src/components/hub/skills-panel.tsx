@@ -33,7 +33,7 @@ export function SkillsPanel({ skills, viewerId }: { skills: Skill[]; viewerId: s
             </CardContent>
           </Card>
         )}
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {skills.map((f) => {
             const s = f.stats!;
             const rate = s.succeeded + s.failed ? Math.round((s.succeeded / (s.succeeded + s.failed)) * 100) : null;

@@ -98,22 +98,22 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
         <CardDescription>When this happens, do that.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form ref={formRef} action={action} className="grid gap-4">
+        <form ref={formRef} action={action} className="grid grid-cols-1 gap-4">
           <input type="hidden" name="trigger_type" value={type} />
           <input type="hidden" name="freq" value={freq} />
           <input type="hidden" name="visibility" value={visibility} />
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <Label htmlFor="w-name">Name</Label>
             <Input id="w-name" name="name" placeholder="Weekly metrics report" required />
           </div>
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <Label>When</Label>
             <ToggleGroup type="single" variant="outline" size="sm" value={type} onValueChange={(v) => v && setType(v)} className="w-full">
-              <ToggleGroupItem value="schedule">
-                <CalendarClock /> On a schedule
+              <ToggleGroupItem value="schedule" className="min-w-0 shrink overflow-hidden px-2">
+                <CalendarClock /> <span className="truncate">On a schedule</span>
               </ToggleGroupItem>
-              <ToggleGroupItem value="event">
-                <Zap /> When something happens
+              <ToggleGroupItem value="event" className="min-w-0 shrink overflow-hidden px-2">
+                <Zap /> <span className="truncate">When something happens</span>
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -124,17 +124,17 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
                   ["daily", "Daily"],
                   ["weekdays", "Weekdays"],
                   ["weekly", "Weekly"],
-                  ["biweekly", "Every 2 wks"],
+                  ["biweekly", "2 weeks"],
                   ["monthly", "Monthly"],
                 ].map(([v, l]) => (
-                  <ToggleGroupItem key={v} value={v}>
+                  <ToggleGroupItem key={v} value={v} className="px-1 text-xs sm:px-1.5 sm:text-sm">
                     {l}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
               <div className="grid grid-cols-2 gap-3">
                 {(freq === "weekly" || freq === "biweekly") && (
-                  <div className="grid gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <Label htmlFor="w-day">Day</Label>
                     <select id="w-day" name="day" className={selectCls} defaultValue="1">
                       {DAYS.map((d, i) => (
@@ -146,19 +146,19 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
                   </div>
                 )}
                 {freq === "monthly" && (
-                  <div className="grid gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <Label htmlFor="w-dom">Day of month</Label>
                     <Input id="w-dom" name="day" type="number" min={1} max={28} defaultValue={1} />
                   </div>
                 )}
-                <div className="grid gap-2">
+                <div className="grid grid-cols-1 gap-2">
                   <Label htmlFor="w-time">Time</Label>
                   <Input id="w-time" name="time" type="time" defaultValue="09:00" required />
                 </div>
               </div>
             </>
           ) : (
-            <div className="grid gap-2">
+            <div className="grid grid-cols-1 gap-2">
               <Label htmlFor="w-event">Event</Label>
               <select id="w-event" name="event" className={selectCls} required>
                 {events.map((e) => (
@@ -169,7 +169,7 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
               </select>
             </div>
           )}
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <Label htmlFor="w-skill">Do</Label>
             <select id="w-skill" name="skill" className={selectCls} defaultValue="">
               <option value="">Send the task to my agent</option>
@@ -180,7 +180,7 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
               ))}
             </select>
           </div>
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <Label htmlFor="w-prompt">Instructions</Label>
             <Textarea
               id="w-prompt"

@@ -73,7 +73,7 @@ export default async function ToolsStep() {
 
       <AppsDirectory apps={others} catalog={CATALOG} returnTo="/onboarding/tools" title="More apps" />
 
-      <div className="flex justify-between">
+      <div className="step-actions">
         <Button variant="ghost" asChild>
           <Link href="/onboarding/profile">
             <ArrowLeft /> Back

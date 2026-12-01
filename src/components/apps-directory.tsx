@@ -46,7 +46,7 @@ export function AppsDirectory({
         <h2 className="font-medium">{title}</h2>
         <div className="relative sm:w-64">
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" aria-label="Search apps" className="bg-background pl-8" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" aria-label="Search apps" className="bg-card pl-8" />
         </div>
       </div>
       <div className="flex flex-wrap gap-2" aria-label="Filter by category">
@@ -58,7 +58,7 @@ export function AppsDirectory({
             onClick={() => setCat(c)}
             className={cn(
               "h-7 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors",
-              cat === c ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-accent"
+              cat === c ? "bg-primary text-primary-foreground border-primary" : "bg-card hover:bg-accent"
             )}
           >
             {c ?? "All"}

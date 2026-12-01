@@ -121,7 +121,7 @@ export function BotPanel({ baseUrl, name, slackReady }: { baseUrl: string; name:
             </form>
             <div className="flex flex-wrap gap-2">
               {EXAMPLES.map((x) => (
-                <button key={x} type="button" className="bg-background hover:bg-accent rounded-full border px-3 py-1 text-xs" onClick={() => ask(x)} disabled={pending}>
+                <button key={x} type="button" className="bg-card hover:bg-accent rounded-full border px-3 py-1 text-xs" onClick={() => ask(x)} disabled={pending}>
                   {x}
                 </button>
               ))}
@@ -172,7 +172,7 @@ export function BotPanel({ baseUrl, name, slackReady }: { baseUrl: string; name:
             open Memory, save to it, and use the toolbox. Results respect your permissions, and every call shows in the audit log.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">Claude Code</span>

@@ -98,7 +98,7 @@ export default async function FilePage({
       data-testid="file-page"
       data-kind={kind}
     >
-      <div className="bg-background flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 sm:px-4">
+      <div className="bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 sm:px-4">
         <Button variant="ghost" size="icon" asChild aria-label="Back to Drive">
           <Link href="/hub?tab=drive">
             <ArrowLeft />

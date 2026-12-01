@@ -99,7 +99,7 @@ export function EditorBar({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="bg-background sticky top-14 z-[5] flex min-h-11 flex-wrap items-center gap-1 border-b px-3 py-1.5">
+    <div className="bg-card sticky top-14 z-[5] flex min-h-11 flex-wrap items-center gap-1 border-b px-3 py-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
         {children}
       </div>

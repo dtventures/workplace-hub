@@ -108,7 +108,7 @@ export function SharingForm({
       ))}
       {state?.error && <p className="text-destructive text-sm">{state.error}</p>}
       {state?.ok && <p className="text-sm text-emerald-600">{state.ok}</p>}
-      <div className="flex justify-between">
+      <div className={mode === "onboarding" ? "step-actions" : "flex justify-between"}>
         {mode === "onboarding" ? (
           <Button variant="ghost" asChild>
             <Link href="/onboarding/tools">

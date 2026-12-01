@@ -75,12 +75,12 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
         <div className="flex flex-wrap items-center gap-2" data-testid="task-views">
           <div className="bg-muted inline-flex rounded-lg p-[3px]">
             {[["board", "Board"], ["table", "Table"]].map(([v, l]) => (
-              <Link key={v} href={qs({ view: v === "board" ? "" : v })} className={`rounded-md px-3 py-1 text-sm font-medium ${(sp.view ?? "board") === v ? "bg-background shadow-xs" : "text-muted-foreground"}`}>
+              <Link key={v} href={qs({ view: v === "board" ? "" : v })} className={`rounded-md px-3 py-1 text-sm font-medium ${(sp.view ?? "board") === v ? "bg-card shadow-xs" : "text-muted-foreground"}`}>
                 {l}
               </Link>
             ))}
           </div>
-          <Link href={qs({ mine: sp.mine ? "" : "1" })} className={`rounded-full border px-3 py-1 text-xs font-medium ${sp.mine ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`} aria-pressed={Boolean(sp.mine)}>
+          <Link href={qs({ mine: sp.mine ? "" : "1" })} className={`rounded-full border px-3 py-1 text-xs font-medium ${sp.mine ? "bg-primary text-primary-foreground border-primary" : "bg-card"}`} aria-pressed={Boolean(sp.mine)}>
             Assigned to me
           </Link>
           <span className="text-muted-foreground ml-auto text-xs">{tasks.length} tasks from Linear, Jira, GitHub and your agents</span>
@@ -115,7 +115,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
           </div>
           <form action="/hub" className="relative md:w-80" role="search">
             <Search className="text-muted-foreground absolute top-2.5 left-2.5 size-4" />
-            <Input name="q" defaultValue={sp.q} placeholder="Search memory" aria-label="Search memory" className="bg-background pl-8" />
+            <Input name="q" defaultValue={sp.q} placeholder="Search memory" aria-label="Search memory" className="bg-card pl-8" />
           </form>
         </div>
         {!sp.q && !sp.db && docUpdates.length + reviews.length > 0 && (
@@ -194,7 +194,7 @@ function ItemsView({ user, sp }: { user: User; sp: SP }) {
                   aria-selected={filters.scope === s.id}
                   className={cn(
                     "rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap",
-                    filters.scope === s.id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+                    filters.scope === s.id ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {s.label} <span className="text-muted-foreground text-xs">{(counts.scope as Record<string, number>)[s.id] ?? 0}</span>
@@ -252,7 +252,7 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
       aria-pressed={active}
       className={cn(
         "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors",
-        active ? "bg-primary text-primary-foreground border-primary [&_span]:text-primary-foreground/70" : "bg-background hover:bg-accent"
+        active ? "bg-primary text-primary-foreground border-primary [&_span]:text-primary-foreground/70" : "bg-card hover:bg-accent"
       )}
     >
       {children}

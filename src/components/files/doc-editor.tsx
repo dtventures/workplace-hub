@@ -192,7 +192,7 @@ export function DocEditor({
         </EditorBar>
       )}
       <div className="px-2 py-6 sm:px-6 sm:py-10">
-        <div className="bg-background mx-auto max-w-[816px] rounded-sm px-6 py-10 shadow-sm ring-1 ring-black/5 sm:px-16 sm:py-16">
+        <div className="bg-card mx-auto max-w-[816px] rounded-sm px-6 py-10 shadow-sm ring-1 ring-black/5 sm:px-16 sm:py-16">
           <EditorContent editor={editor} />
         </div>
       </div>

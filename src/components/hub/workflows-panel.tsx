@@ -19,7 +19,7 @@ export function WorkflowsPanel({ user }: { user: User }) {
   const skills = listSkills(user).map((s) => ({ id: s.id, name: s.name }));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="space-y-8">
         <div>
           <h2 className="text-lg font-semibold">Workflows</h2>
@@ -34,7 +34,7 @@ export function WorkflowsPanel({ user }: { user: User }) {
             <h3 className="flex items-center gap-2 text-sm font-medium">
               <Sparkles className="size-4" /> Suggested for you
             </h3>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {suggestions.map((s) => (
                 <Card key={s.key} className="gap-3 border-dashed py-5" data-testid="suggestion">
                   <CardHeader className="px-5">

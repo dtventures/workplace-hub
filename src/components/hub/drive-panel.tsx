@@ -60,7 +60,7 @@ export function DrivePanel({ user, filter = "all" }: { user: User; filter?: stri
                 href={f.id === "all" ? "/hub?tab=drive" : `/hub?tab=drive&files=${f.id}`}
                 className={cn(
                   "rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap",
-                  filter === f.id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  filter === f.id ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 {f.label} <span className="text-muted-foreground text-xs">{counts[f.id]}</span>

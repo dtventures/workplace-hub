@@ -201,7 +201,7 @@ export function SheetEditor({
 
       <div
         ref={grid}
-        className="bg-background relative min-h-0 flex-1 overflow-auto outline-none"
+        className="bg-card relative min-h-0 flex-1 overflow-auto outline-none"
         data-testid="sheet-grid"
       >
         <table className="border-separate border-spacing-0 text-sm">
@@ -270,7 +270,7 @@ export function SheetEditor({
                           aria-label={`Cell ${colName(c)}${r + 1}`}
                           readOnly={readOnly}
                           className={cn(
-                            "bg-background absolute inset-0 w-full px-2 font-mono text-sm outline-none",
+                            "bg-card absolute inset-0 w-full px-2 font-mono text-sm outline-none",
                             editing === null && "opacity-0",
                           )}
                           value={editing ?? ""}
@@ -302,7 +302,7 @@ export function SheetEditor({
             className={cn(
               "rounded px-3 py-1 text-xs whitespace-nowrap",
               i === tab
-                ? "bg-background font-medium shadow-sm"
+                ? "bg-card font-medium shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
