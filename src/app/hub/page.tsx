@@ -21,6 +21,8 @@ import { ConnectorLogo } from "@/components/connector-logo";
 import { ActivityFeed } from "@/components/hub/activity-feed";
 import { EntryList } from "@/components/hub/entry-list";
 import { AgentsPanel } from "@/components/hub/agents-panel";
+import { BotPanel } from "@/components/hub/bot-panel";
+import { slackBotConfigured } from "@/lib/bot";
 import { SkillsPanel } from "@/components/hub/skills-panel";
 import { WorkflowsPanel } from "@/components/hub/workflows-panel";
 import { DrivePanel } from "@/components/hub/drive-panel";
@@ -44,6 +46,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
       {tab === "skills" && <SkillsPanel skills={listSkills(user)} viewerId={user.id} />}
       {tab === "workflows" && <WorkflowsPanel user={user} />}
       {tab === "drive" && <DrivePanel user={user} filter={sp.files} />}
+      {tab === "bot" && <BotPanel baseUrl={env.appUrl} name={user.name} slackReady={slackBotConfigured()} />}
       {tab === "agents" && <AgentsPanel tokens={listApiTokens(user.id)} tools={describeTools().map(({ name, title, description, ready, note }) => ({ name, title, description, ready, note }))} baseUrl={env.appUrl} handle={user.handle} team={team} />}
     </main>
   );

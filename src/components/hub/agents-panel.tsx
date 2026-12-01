@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
-import { Copy, KeyRound, Loader2, Plug, Trash2, Wrench } from "lucide-react";
+import { Copy, KeyRound, Loader2, Trash2, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { createToken, revokeToken } from "@/app/actions";
@@ -54,48 +54,8 @@ curl -X POST -H "Authorization: Bearer ${shown}" -H "Content-Type: application/j
 # Upload a file to Drive (shared with your team)
 curl -X POST -H "Authorization: Bearer ${shown}" -F file=@notes.pdf -F visibility=team ${baseUrl}/api/v1/files`;
 
-  const mcpUrl = `${baseUrl}/api/mcp`;
-  const mcp = {
-    claude: `claude mcp add --transport http hub ${mcpUrl} \\\n  --header "Authorization: Bearer ${shown}"`,
-    cursor: JSON.stringify({ mcpServers: { hub: { url: mcpUrl, headers: { Authorization: `Bearer ${shown}` } } } }, null, 2),
-  };
-
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-      <Card className="lg:col-span-2" data-testid="mcp">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Plug className="size-4" /> Use Memory from any agent (MCP)
-          </CardTitle>
-          <CardDescription>
-            Claude, ChatGPT, Cursor and other MCP clients connect to <code>{mcpUrl}</code> with your token. They can search and
-            open Memory, save to it, and use the toolbox. Results respect your permissions, and every call shows in the audit log.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Claude Code</span>
-              <Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(mcp.claude).then(() => toast.success("Copied"))}>
-                <Copy /> Copy
-              </Button>
-            </div>
-            <pre className="bg-muted overflow-x-auto rounded-md p-3 text-xs leading-relaxed">{mcp.claude}</pre>
-            <p className="text-muted-foreground text-xs">
-              In Claude or ChatGPT, add a custom connector with this URL and the same Authorization header.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Cursor (.cursor/mcp.json)</span>
-              <Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(mcp.cursor).then(() => toast.success("Copied"))}>
-                <Copy /> Copy
-              </Button>
-            </div>
-            <pre className="bg-muted overflow-x-auto rounded-md p-3 text-xs leading-relaxed">{mcp.cursor}</pre>
-          </div>
-        </CardContent>
-      </Card>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -103,7 +63,11 @@ curl -X POST -H "Authorization: Bearer ${shown}" -F file=@notes.pdf -F visibilit
           </CardTitle>
           <CardDescription>
             Give your personal agents (Claude Code, Cowork, scripts) a token to read and write the hub as you. They see
-            exactly what you can see.
+            exactly what you can see. To connect Claude, ChatGPT or Cursor over MCP, or to add the Slack bot, see the{" "}
+            <a href="/hub?tab=bot" className="underline underline-offset-2">
+              Bot tab
+            </a>
+            .
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

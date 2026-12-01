@@ -10,6 +10,7 @@ export const HUB_TABS = [
   { id: "workflows", label: "Workflows" },
   { id: "drive", label: "Drive" },
   { id: "agents", label: "Agents" },
+  { id: "bot", label: "Bot" },
 ] as const;
 
 export function HubNav() {

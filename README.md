@@ -104,7 +104,12 @@ Create a token in **Hub → Agents**, then send `Authorization: Bearer hub_…`.
 | GET/DELETE | `/api/v1/files/:id` | Download / delete a file |
 | GET | `/api/v1/tools` | Toolbox: tool names, descriptions, JSON input schemas, readiness |
 | POST | `/api/v1/tools/:name` | Call a tool `{ input }` |
+| POST | `/api/slack/events`, `/api/slack/commands` | Slack bot (signed by Slack) |
 | POST | `/api/mcp` | MCP server (Streamable HTTP, JSON-RPC): the toolbox as MCP tools plus `memory_ontology` |
+
+### The Bot tab: Slack and any agent
+
+**Slack**: mention `@Hub` in a channel, DM it, or use `/hub` to ask Memory (answers with links, as the person asking, matched by Slack email), `save <note>` to the team's knowledge, or `skill <task>` to find the shared skill. Create the Slack app from `/api/slack/manifest`, then set `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`. Requests are signature-checked; the bot only reads messages sent to it. With `ANTHROPIC_API_KEY` it adds a short written answer above the links. The Bot tab has a live preview that works without Slack.
 
 ### Any agent, over MCP
 

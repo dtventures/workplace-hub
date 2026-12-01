@@ -376,3 +376,14 @@ export async function setMemberAccess(userId: string, access: "admin" | "member"
   revalidatePath("/hub/settings");
   return { ok: "Role updated" };
 }
+
+/* ───────────── bot ───────────── */
+
+export async function askBot(text: string): Promise<{ text: string; error?: string }> {
+  const user = await requireUser();
+  if (!text.trim()) return { text: "", error: "Ask something" };
+  const { handleBotMessage } = await import("@/lib/bot");
+  const r = await handleBotMessage(user, text.slice(0, 2000), "preview");
+  revalidatePath("/hub");
+  return { text: r.text };
+}

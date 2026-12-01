@@ -7,7 +7,7 @@ import { isAdmin, type User } from "./repo";
  * outside agents are logged too, so admins can see what an MCP client looked at.
  */
 
-export type Via = "web" | "api" | "mcp" | "agent" | "system";
+export type Via = "web" | "api" | "mcp" | "slack" | "agent" | "system";
 
 export interface AuditRow {
   id: number;
