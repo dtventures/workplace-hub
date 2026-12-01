@@ -42,7 +42,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
   if (tab === "apps") redirect("/hub/settings");
   const team = teamOf(user);
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
       {tab === "memory" && <MemoryTab user={user} sp={sp} />}
       {tab === "skills" && <SkillsPanel skills={listSkills(user)} viewerId={user.id} />}
       {tab === "workflows" && <WorkflowsPanel user={user} />}
@@ -103,7 +103,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
         ? def.description
         : "Everything your apps and agents add is organized into a few core databases, so people and agents can find it fast.";
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
       <aside className="lg:sticky lg:top-20 lg:self-start">
         <MemoryNav active={active} counts={counts} items={items} />
       </aside>

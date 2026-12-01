@@ -36,7 +36,7 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
   const KIND: Record<string, string> = { sync: "Synced", edit: "Edited", agent: "Saved by an agent", approved_update: "Approved update", restore: "Restored" };
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <Button variant="ghost" size="sm" asChild>
         <Link href={`/hub?db=${def.slug}`}>
           <ArrowLeft /> {def.label}
@@ -63,7 +63,7 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <div className="space-y-6">
+        <div className="space-y-8">
           {def.props.length > 0 && (
             <Card>
               <CardHeader>
@@ -107,7 +107,7 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
             </CardContent>
           </Card>
         </div>
-        <div className="space-y-6">
+        <div className="space-y-8">
           {updates.length > 0 && (
             <Card className="border-amber-300 dark:border-amber-700" data-testid="doc-updates">
               <CardHeader>

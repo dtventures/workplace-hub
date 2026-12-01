@@ -21,8 +21,8 @@ export default async function HubLayout({ children }: { children: React.ReactNod
       <Suspense>
         <ReturnToast />
       </Suspense>
-      <div className="bg-muted/40 min-h-svh">
-        <header className="bg-background sticky top-0 z-10 border-b">
+      <div className="bg-background min-h-svh">
+        <header className="bg-sidebar/80 sticky top-0 z-10 border-b backdrop-blur">
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
             <Link href="/hub" className="flex items-center gap-2 font-semibold">
               <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md">

@@ -46,11 +46,11 @@ export default async function SettingsPage() {
   const members = listMembers();
   const log = admin ? listAudit(user, { limit: 100 }) : [];
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <h1 className="mb-3 text-xl font-semibold tracking-tight">Settings</h1>
-          <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0">
+          <nav className="flex gap-1 overflow-x-auto lg:flex-col">
             {SECTIONS.map((s) => (
               <Link key={s.id} href={`#${s.id}`} className="text-muted-foreground hover:text-foreground hover:bg-accent/60 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap">
                 {s.label}

@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   return (
-    <div className="bg-muted/40 min-h-svh">
-      <header className="bg-background border-b">
+    <div className="bg-background min-h-svh">
+      <header className="bg-sidebar border-b">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2 font-semibold">
             <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md">

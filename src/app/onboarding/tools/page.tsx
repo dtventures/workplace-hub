@@ -33,7 +33,7 @@ export default async function ToolsStep() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <Suspense>
         <ReturnToast />
       </Suspense>

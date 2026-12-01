@@ -36,8 +36,8 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
   const isManager = skill.manager_id === user.id;
 
   return (
-    <div className="bg-muted/40 min-h-svh">
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <div className="bg-background min-h-svh">
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
         <Button variant="ghost" size="sm" asChild>
           <Link href="/hub?tab=skills">
             <ArrowLeft /> All skills
@@ -70,7 +70,7 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <div className="space-y-6">
+          <div className="space-y-8">
             <Card>
               <CardHeader>
                 <CardTitle>Instructions</CardTitle>
@@ -142,7 +142,7 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
             </Card>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-8">
             <Card>
               <CardHeader>
                 <CardTitle>Handles requests like</CardTitle>

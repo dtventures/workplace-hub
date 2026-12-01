@@ -39,7 +39,7 @@ export function DrivePanel({ user, filter = "all" }: { user: User; filter?: stri
   const counts = { all: all.length, upload: all.filter((f) => f.origin === "upload").length, generated: all.filter((f) => f.origin === "generated").length };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">Drive</h2>
         <p className="text-muted-foreground text-sm">

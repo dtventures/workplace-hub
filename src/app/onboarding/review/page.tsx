@@ -25,7 +25,7 @@ export default async function ReviewStep() {
     loc.startsWith("people/") ? <Lock className="size-3.5" /> : loc.startsWith("teams/") ? <Users className="size-3.5" /> : <Building2 className="size-3.5" />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">You&apos;re plugged in</h1>
         <p className="text-muted-foreground">

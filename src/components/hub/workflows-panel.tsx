@@ -20,7 +20,7 @@ export function WorkflowsPanel({ user }: { user: User }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div>
           <h2 className="text-lg font-semibold">Workflows</h2>
           <p className="text-muted-foreground text-sm">

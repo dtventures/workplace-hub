@@ -85,12 +85,13 @@ export function SharingForm({
                       value={values[key]}
                       onValueChange={(v) => v && setValues((prev) => ({ ...prev, [key]: v as StreamSetting }))}
                       aria-label={`Sharing for ${c.name} ${s.label}`}
+                      className="w-full md:w-fit"
                     >
                       {OPTIONS.map((o) => (
                         <ToggleGroupItem
                           key={o.value}
                           value={o.value}
-                          className="px-2.5"
+                          className="min-w-0 flex-1 px-2 md:flex-none md:px-2.5"
                           disabled={o.value !== "off" && !!s.allowedVisibilities && !s.allowedVisibilities.includes(o.value as Visibility)}
                         >
                           <o.icon />

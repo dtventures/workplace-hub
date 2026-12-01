@@ -7,7 +7,7 @@ import { TypeIcon } from "./type-icon";
 
 export function MemoryOverview({ counts, recent }: { counts: Record<ObjectType, number>; recent: Record<ObjectType, MemoryObject[]> }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="memory-overview">
+    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" data-testid="memory-overview">
       {OBJECT_TYPES.map((t) => (
         <Card key={t} className="gap-3">
           <CardHeader>

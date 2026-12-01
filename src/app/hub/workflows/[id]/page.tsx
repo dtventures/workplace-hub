@@ -31,7 +31,7 @@ export default async function WorkflowPage({ params }: { params: Promise<{ id: s
   const mine = w.owner_id === user.id;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
+    <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <Button variant="ghost" size="sm" asChild>
         <Link href="/hub?tab=workflows">
           <ArrowLeft /> Workflows

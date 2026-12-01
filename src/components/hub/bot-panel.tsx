@@ -62,7 +62,7 @@ export function BotPanel({ baseUrl, name, slackReady }: { baseUrl: string; name:
   const copy = (t: string) => navigator.clipboard.writeText(t).then(() => toast.success("Copied"));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h2 className="text-lg font-semibold">Bot</h2>
         <p className="text-muted-foreground text-sm">

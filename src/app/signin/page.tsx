@@ -10,7 +10,7 @@ export default async function SignInPage() {
   const user = await currentUser();
   if (user) redirect("/");
   return (
-    <main className="bg-muted/40 flex min-h-svh items-center justify-center p-4">
+    <main className="bg-background flex min-h-svh items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex items-center justify-center gap-2 text-lg font-semibold">
           <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">

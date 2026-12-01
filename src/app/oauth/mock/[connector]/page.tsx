@@ -30,7 +30,7 @@ export default async function MockConsent({
   const callback = `/api/oauth/callback/${c.id}`;
 
   return (
-    <main className="bg-muted/40 flex min-h-svh items-center justify-center p-4">
+    <main className="bg-background flex min-h-svh items-center justify-center p-4">
       <div className="w-full max-w-md space-y-4">
         <Alert>
           <FlaskConical />
