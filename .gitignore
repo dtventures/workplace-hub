@@ -5,3 +5,6 @@ next-env.d.ts
 .env
 .env.local
 data/*.db*
+
+# Drive uploads written by local and test runs
+data/files/
