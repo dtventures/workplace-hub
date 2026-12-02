@@ -3,8 +3,10 @@ import { z } from "zod";
 import { assertPublicUrl } from "./net-guard";
 import { htmlToText } from "./html-text";
 import { recordEvent, teamOf, type User } from "./repo";
-import { getObject, saveToMemory, searchMemory } from "./memory";
-import { OBJECT_TYPES } from "./ontology";
+import { createObject, linkObjects, navigate, saveToMemory, searchMemory } from "./memory";
+import { objectView } from "./memory-view";
+import { addRow, compareRows, createCollection, getCollection } from "./collections";
+import { COLLECTION_TEMPLATES, OBJECT_TYPES, RELATIONS, type Relation } from "./ontology";
 import { parseLocation } from "./routing";
 import { matchSkills } from "./skills";
 import { saveFile } from "./drive";
@@ -139,13 +141,79 @@ export const TOOLS = [
   def({
     name: "memory.get",
     title: "Open a memory object",
-    description: "One object's properties, related objects (with how they relate) and the items it came from.",
+    description: "One object's properties (including private fields the caller may read), related objects grouped by type, the small databases inside it, and the items it came from.",
     input: z.object({ id: z.string().min(1).max(100) }),
     run: async (u, i) => {
-      const o = getObject(u, i.id);
+      const o = objectView(u, i.id);
       if (!o) throw Object.assign(new Error("Not found"), { status: 404 });
       return o;
     },
+  }),
+  def({
+    name: "memory.navigate",
+    title: "Navigate memory",
+    description:
+      "Jump to a record by name or id (\"Q4 2026\", \"Ingest pipeline\", \"Northwind\") and get everything linked to it, grouped by type and newest first, in one call. depth 2 also follows its projects, e.g. every meeting, doc and task of every project in a quarter.",
+    input: z.object({
+      to: z.string().min(1).max(200),
+      types: z.array(z.enum(OBJECT_TYPES)).optional(),
+      depth: z.union([z.literal(1), z.literal(2)]).default(1),
+      limit: z.number().int().min(1).max(100).default(25),
+    }),
+    run: async (u, i) => {
+      const r = navigate(u, i.to, { types: i.types, depth: i.depth, limit: i.limit });
+      if (!r) throw Object.assign(new Error(`Nothing called "${i.to}" that you can see`), { status: 404 });
+      return r;
+    },
+  }),
+  def({
+    name: "memory.create",
+    title: "Create a record",
+    description: "Create a project, task, document, meeting, plan or customer in a space (org, team:<slug>, user:<your id>, or attendees for a restricted meeting), optionally linked to others.",
+    input: z.object({
+      type: z.enum(["project", "task", "document", "meeting", "plan", "customer"]),
+      title: z.string().min(1).max(200),
+      space: z.string().max(120).default("org"),
+      props: z.record(z.string(), z.string().max(500)).optional(),
+      links: z.array(z.object({ rel: z.enum(Object.keys(RELATIONS) as [Relation, ...Relation[]]), to: z.string().max(100) })).max(20).optional(),
+    }),
+    run: async (u, i) => createObject(u, { ...i, space: i.space === "private" ? `user:${u.id}` : i.space }),
+  }),
+  def({
+    name: "memory.link",
+    title: "Link two records",
+    description: "Relate two records: a meeting to its project, a task to a quarterly plan, a project to its DRI, a person to their manager (reports_to).",
+    input: z.object({ from: z.string().max(100), rel: z.enum(Object.keys(RELATIONS) as [Relation, ...Relation[]]), to: z.string().max(100) }),
+    run: async (u, i) => (linkObjects(u, i.from, i.rel, i.to), { ok: true }),
+  }),
+  def({
+    name: "memory.database",
+    title: "Read or add to a database",
+    description: "Read a small database inside a record (e.g. a project's draft tracker): its columns and the rows you may see. Pass row to add one, or template + parent to create a database.",
+    input: z.object({
+      id: z.string().max(100).optional(),
+      row: z.record(z.string(), z.string().max(200_000)).optional(),
+      parent: z.string().max(100).optional(),
+      template: z.enum(Object.keys(COLLECTION_TEMPLATES) as [string, ...string[]]).optional(),
+      title: z.string().max(120).optional(),
+    }),
+    run: async (u, i) => {
+      if (!i.id) {
+        if (!i.parent) throw new Error("Pass id to read a database, or parent (+ template) to create one");
+        return createCollection(u, { parentId: i.parent, template: i.template, title: i.title });
+      }
+      if (i.row) return addRow(u, i.id, i.row);
+      const c = getCollection(u, i.id);
+      if (!c) throw Object.assign(new Error("Not found"), { status: 404 });
+      return c;
+    },
+  }),
+  def({
+    name: "memory.compare",
+    title: "Compare two rows",
+    description: "What changed between two rows of a database, e.g. draft version 2 and version 5: changed fields and a line diff of long text.",
+    input: z.object({ database: z.string().max(100), a: z.string().max(100), b: z.string().max(100) }),
+    run: async (u, i) => compareRows(u, i.database, i.a, i.b),
   }),
   def({
     name: "memory.save",

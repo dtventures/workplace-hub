@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Lock, Users, Building, History, Sparkles, ExternalLink } from "lucide-react";
+import { ArrowLeft, Lock, Users, Building, History, Sparkles, ExternalLink, EyeOff, Table2, UserCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
-import { getObject, listEntryVersions, type Related } from "@/lib/memory";
+import { allGroups, listEntryVersions, listObjects, listSpaces, type MemoryObject, type Related } from "@/lib/memory";
+import { objectView } from "@/lib/memory-view";
+import { COLLECTION_TEMPLATES, RELATIONS, type ObjectType, type Relation } from "@/lib/ontology";
+import { AddLink, PrivateBadge, PropEditor, SpaceSelect, Unlink, type RelChoice } from "@/components/hub/memory/record-forms";
+import { DatabaseLink, NewDatabase } from "@/components/hub/memory/database-forms";
 import { listDocUpdates } from "@/lib/freshness";
 import { isAdmin } from "@/lib/repo";
 import { DocUpdateActions, RestoreButton } from "@/components/hub/review-client";
@@ -19,15 +23,40 @@ export const dynamic = "force-dynamic";
 
 export default async function MemoryObjectPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
-  const data = getObject(user, (await params).id);
+  const data = objectView(user, (await params).id);
   if (!data) notFound();
-  const { object: o, related, sources, mentions } = data;
+  const { object: o, related, sources, mentions, fields, hidden_fields, databases } = data;
   const def = TYPES[o.type];
   const groups = new Map<string, Related[]>();
   for (const r of related) groups.set(r.label, [...(groups.get(r.label) ?? []), r]);
+  const spaces = listSpaces(user);
   const shared = [...sources, ...mentions].map((e) => e.visibility);
-  const widest = o.base_visibility === "org" || shared.includes("org") ? "org" : shared.includes("team") ? "team" : "private";
-  const Vis = { org: Building, team: Users, private: Lock }[widest];
+  const widest =
+    o.space === "attendees" ? "attendees" : o.base_visibility === "org" || o.space === "org" || shared.includes("org") ? "org" : o.space?.startsWith("team:") || shared.includes("team") ? "team" : "private";
+  const Vis = { org: Building, team: Users, private: Lock, attendees: UserCheck }[widest];
+  const spaceName = o.space?.startsWith("team:") ? spaces.find((s) => s.id === o.space)?.name : undefined;
+  const visText = {
+    org: "Everyone can see this",
+    team: spaceName ? `Members of ${spaceName} can see this` : "Your team can see this",
+    private: "Only you can see this",
+    attendees: "Only the people in this meeting can see this",
+  }[widest];
+  // Relations this record can take, both ways, with the records you could link it to.
+  const pool = new Map<ObjectType, MemoryObject[]>();
+  const candidates = (types: readonly ObjectType[]) =>
+    types.flatMap((t) => (pool.has(t) ? pool.get(t)! : (pool.set(t, listObjects(user, { type: t, limit: 200 })), pool.get(t)!))).filter((x) => x.id !== o.id);
+  const isSelf = o.key === `email:${user.email.toLowerCase()}`;
+  const choices: RelChoice[] = [];
+  for (const [rel, r] of Object.entries(RELATIONS) as [Relation, (typeof RELATIONS)[Relation] & { editable?: boolean; access?: boolean }][]) {
+    if (!r.editable) continue;
+    if ((rel === "member_of" || rel === "reports_to") && !isAdmin(user) && !(rel === "reports_to" && isSelf)) continue;
+    if ((r.from as readonly string[]).includes(o.type))
+      choices.push({ rel, direction: "out", label: `${def.singular} ${r.label}…`, targets: candidates(r.to).map(({ id, title, type }) => ({ id, title, type })) });
+    if ((r.to as readonly string[]).includes(o.type) && rel !== "reports_to" && rel !== "member_of")
+      choices.push({ rel, direction: "in", label: `${def.singular} ${r.inverse}…`, targets: candidates(r.from).map(({ id, title, type }) => ({ id, title, type })) });
+  }
+  const canMove = o.created_by === user.id || isAdmin(user);
+  const groupName = new Map(allGroups().map((g) => [g.id, g.name]));
   const record = sources[0];
   const updates = record ? listDocUpdates(user, { entryId: record.id }) : [];
   const versions = record && o.type === "document" ? listEntryVersions(user, record.id) : [];
@@ -48,10 +77,13 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
         </h1>
         <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
           <Badge variant="secondary">{def.singular}</Badge>
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1" data-testid="visibility">
             <Vis className="size-3.5" />
-            {widest === "org" ? "Everyone can see this" : widest === "team" ? "Your team can see this" : "Only you can see this"}
+            {visText}
           </span>
+          {(o.space || canMove) && def.type !== "person" && def.type !== "team" && (
+            <SpaceSelect id={o.id} space={o.space} spaces={spaces.map(({ id, name }) => ({ id, name }))} disabled={!canMove} meeting={o.type === "meeting"} />
+          )}
           {fileId && (
             <Button size="sm" className="ml-auto" asChild>
               <Link href={`/hub/drive/${fileId}`} data-testid="open-file">
@@ -64,22 +96,38 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="space-y-8">
-          {def.props.length > 0 && (
+          {(def.props.length > 0 || fields.length > 0 || hidden_fields > 0) && (
             <Card>
               <CardHeader>
                 <CardTitle>Properties</CardTitle>
               </CardHeader>
-              <CardContent>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="props">
+              <CardContent className="space-y-3">
+                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1.5 text-sm" data-testid="props">
                   {def.props.map((p) => (
                     <div key={p.key} className="contents">
                       <dt className="text-muted-foreground">{p.label}</dt>
                       <dd className="min-w-0 truncate">
-                        <PropValue kind={p.kind} value={o.props[p.key]} />
+                        {p.editable && p.kind !== "url" ? <PropEditor id={o.id} prop={p.key} label={p.label} value={o.props[p.key] ?? ""} kind={p.kind} /> : <PropValue kind={p.kind} value={o.props[p.key]} />}
+                      </dd>
+                    </div>
+                  ))}
+                  {fields.map((f) => (
+                    <div key={f.key} className="contents" data-field={f.key}>
+                      <dt className="text-muted-foreground flex flex-col">
+                        {f.label}
+                        {f.readers.length > 0 && <PrivateBadge readers={f.readers.map((r) => groupName.get(r) ?? r)} />}
+                      </dt>
+                      <dd className="min-w-0">
+                        <PropEditor id={o.id} prop={f.key} label={f.label} value={f.value} kind={f.kind} field />
                       </dd>
                     </div>
                   ))}
                 </dl>
+                {hidden_fields > 0 && (
+                  <p className="text-muted-foreground flex items-center gap-1 text-xs" data-testid="hidden-fields">
+                    <EyeOff className="size-3.5" /> {hidden_fields} private propert{hidden_fields === 1 ? "y" : "ies"} hidden from you
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}
@@ -96,16 +144,39 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
                     {def.singular} {label}
                   </div>
                   {rs.map((r) => (
-                    <Link key={r.object.id + r.rel} href={`/hub/memory/${r.object.id}`} className="hover:bg-accent/60 -mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
-                      <TypeIcon type={r.object.type} />
-                      <span className="truncate">{r.object.title}</span>
-                      <span className="text-muted-foreground ml-auto text-xs">{TYPES[r.object.type].singular}</span>
-                    </Link>
+                    <div key={r.object.id + r.rel} className="group hover:bg-accent/60 -mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+                      <Link href={`/hub/memory/${r.object.id}`} className="flex min-w-0 flex-1 items-center gap-2">
+                        <TypeIcon type={r.object.type} />
+                        <span className="truncate">{r.object.title}</span>
+                        {r.object.props.date && <span className="text-muted-foreground shrink-0 text-xs">{r.object.props.date}</span>}
+                      </Link>
+                      <span className="text-muted-foreground text-xs">{TYPES[r.object.type].singular}</span>
+                      {r.manual && (RELATIONS[r.rel] as { editable?: boolean }).editable && (
+                        <Unlink from={r.direction === "out" ? o.id : r.object.id} rel={r.rel} to={r.direction === "out" ? r.object.id : o.id} label={r.object.title} />
+                      )}
+                    </div>
                   ))}
                 </div>
               ))}
+              <AddLink id={o.id} choices={choices} />
             </CardContent>
           </Card>
+          {o.type !== "person" && o.type !== "team" && (
+            <Card data-testid="databases">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Table2 className="size-4" /> Databases
+                </CardTitle>
+                <CardDescription>Small tables inside this {def.singular.toLowerCase()}, like a draft tracker with numbered versions</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {databases.map((d) => (
+                  <DatabaseLink key={d.id} id={d.id} title={d.title} rows={d.rows} template={d.template} />
+                ))}
+                <NewDatabase parentId={o.id} templates={Object.entries(COLLECTION_TEMPLATES).map(([id, t]) => ({ id, label: t.label, description: t.description }))} />
+              </CardContent>
+            </Card>
+          )}
         </div>
         <div className="space-y-8">
           {updates.length > 0 && (
@@ -139,10 +210,10 @@ export default async function MemoryObjectPage({ params }: { params: Promise<{ i
               </CardContent>
             </Card>
           )}
-          {record?.body && o.type === "document" && (
+          {record?.body && (o.type === "document" || o.type === "meeting") && (
             <Card>
               <CardHeader>
-                <CardTitle>Content</CardTitle>
+                <CardTitle>{o.type === "meeting" ? "Notes and transcript" : "Content"}</CardTitle>
               </CardHeader>
               <CardContent>
                 <pre className="max-h-96 overflow-auto text-sm leading-relaxed whitespace-pre-wrap" data-testid="doc-body">

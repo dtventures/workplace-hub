@@ -69,9 +69,9 @@ export interface Readable {
   visibility: Visibility;
 }
 
-export function canRead(entry: Readable, viewer: { id: string; team: string }): boolean {
+export function canRead(entry: Readable, viewer: { id: string; team: string; teams?: string[] }): boolean {
   if (entry.visibility === "org") return true;
-  if (entry.visibility === "team") return entry.team === viewer.team;
+  if (entry.visibility === "team") return entry.team === viewer.team || Boolean(viewer.teams?.includes(entry.team));
   return entry.owner_id === viewer.id;
 }
 

@@ -11,14 +11,19 @@ import {
   getConnectionTokens,
   recordEvent,
   saveConnection,
+  setConnectionProvider,
   updateTokens,
   type User,
 } from "./repo";
 
 export type ConnectorMode = "live" | "mock";
 
-/** A connector runs live when its client id + secret are in the environment; otherwise mock. */
+/**
+ * A connector runs live when its client id + secret are in the environment (or, for apps that
+ * connect through Nango, when NANGO_SECRET_KEY is set); otherwise it runs on sample data.
+ */
 export function connectorMode(c: ConnectorDefinition): ConnectorMode {
+  if (c.nango) return process.env.NANGO_SECRET_KEY ? "live" : "mock";
   return oauthCredentials(c.envPrefix) ? "live" : "mock";
 }
 
@@ -34,6 +39,12 @@ export function scopesFor(c: ConnectorDefinition, settings: Record<string, strin
 export function beginAuthorization(user: User, c: ConnectorDefinition, returnTo: string): string {
   const verifier = randomToken(48);
   const state = createOAuthState(user.id, c.id, verifier, returnTo);
+  if (c.nango) {
+    // Nango apps sign in through Nango Connect UI, opened from our own page.
+    return connectorMode(c) === "live"
+      ? `/connect/${c.id}?state=${encodeURIComponent(state)}`
+      : `/oauth/mock/${c.id}?state=${encodeURIComponent(state)}`;
+  }
   const creds = oauthCredentials(c.envPrefix);
   if (!creds) return `/oauth/mock/${c.id}?state=${encodeURIComponent(state)}`;
 
@@ -117,6 +128,30 @@ export async function completeAuthorization(user: User, connectorId: string, par
   }
   recordEvent(user, "connector.connected", { connector: c.id, name: c.name });
   return stateRow.return_to;
+}
+
+/**
+ * Finish connecting a Nango app: check the connection Connect UI reported really exists and is
+ * this person's, then save it with the same sharing defaults as any other app.
+ */
+export async function completeNangoConnection(user: User, c: ConnectorDefinition, state: string, connectionId: string): Promise<string> {
+  if (!c.nango) throw new Error("Not a Nango app");
+  const stateRow = consumeOAuthState(state, user.id, c.id);
+  if (!stateRow) throw new Error("This sign-in link expired. Please try connecting again.");
+  const { verifyConnection } = await import("./nango");
+  const label = await verifyConnection(user, c.nango.integration, connectionId);
+  saveNangoConnection(user, c, connectionId, label);
+  return stateRow.return_to;
+}
+
+/** Shared by Connect UI and Nango's auth webhook (which covers a closed tab). */
+export function saveNangoConnection(user: User, c: ConnectorDefinition, connectionId: string, label?: string) {
+  const existing = getConnection(user.id, c.id);
+  const settings = existing ? resolveStreamSettings(c, existing.stream_settings) : { ...defaultStreamSettings(c), ...teamSharingDefaults(user, c.id) };
+  // The token we keep is Nango's connection id; Nango holds and refreshes the real credentials.
+  saveConnection(user.id, c.id, "live", { accessToken: connectionId }, label || existing?.account_label || user.email, settings);
+  setConnectionProvider(user.id, c.id, "nango", connectionId);
+  if (!existing) recordEvent(user, "connector.connected", { connector: c.id, name: c.name, via: "nango" });
 }
 
 /** Returns a usable access token, refreshing it first when it's about to expire. */

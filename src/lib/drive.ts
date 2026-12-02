@@ -5,7 +5,7 @@ import path from "node:path";
 import { db } from "./db";
 import { env } from "./env";
 import { canRead } from "./routing";
-import { recordEvent, teamOf, type User } from "./repo";
+import { IN_MY_TEAMS, recordEvent, teamOf, teamsOf, type User } from "./repo";
 import { saveToMemory } from "./memory";
 import type { Visibility } from "./connectors/types";
 import { audit } from "./audit";
@@ -132,16 +132,16 @@ export function listFiles(viewer: User, scope?: Visibility): DriveFile[] {
   const rows = db
     .prepare(
       `SELECT f.*, u.name AS owner_name FROM files f JOIN users u ON u.id = f.owner_id
-       WHERE (f.visibility = 'org' OR (f.visibility = 'team' AND f.team = ?) OR f.owner_id = ?)
+       WHERE (f.visibility = 'org' OR (f.visibility = 'team' AND ${IN_MY_TEAMS("f.team")}) OR f.owner_id = ?)
        ORDER BY f.created_at DESC LIMIT 500`
     )
-    .all(teamOf(viewer), viewer.id) as unknown as DriveFile[];
+    .all(JSON.stringify(teamsOf(viewer)), viewer.id) as unknown as DriveFile[];
   return scope ? rows.filter((f) => f.visibility === scope) : rows;
 }
 
 export async function readFileFor(viewer: User, id: string): Promise<{ file: DriveFile; bytes: Buffer } | null> {
   const file = getFileRow(id);
-  if (!file || !canRead({ owner_id: file.owner_id, team: file.team, visibility: file.visibility }, { id: viewer.id, team: teamOf(viewer) }))
+  if (!file || !canRead({ owner_id: file.owner_id, team: file.team, visibility: file.visibility }, { id: viewer.id, team: teamOf(viewer), teams: teamsOf(viewer) }))
     return null;
   return { file, bytes: await readFile(diskPath(id)) };
 }
@@ -186,7 +186,7 @@ export function handOverRunFiles(runId: string, to: User) {
 
 export function getFileFor(viewer: User, id: string): DriveFile | undefined {
   const f = getFileRow(id);
-  return f && canRead({ owner_id: f.owner_id, team: f.team, visibility: f.visibility }, { id: viewer.id, team: teamOf(viewer) }) ? f : undefined;
+  return f && canRead({ owner_id: f.owner_id, team: f.team, visibility: f.visibility }, { id: viewer.id, team: teamOf(viewer), teams: teamsOf(viewer) }) ? f : undefined;
 }
 
 /** Shared files are editable by everyone they're shared with; private ones only by their owner. */

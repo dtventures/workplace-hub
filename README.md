@@ -57,13 +57,19 @@ Raw items are only half of it. Every item is mapped, as it lands, onto a small s
 | Projects | repos, Linear/Jira projects, initiatives | project name or repo |
 | Tasks | issues, PRs, tickets, inbox items | the item it came from |
 | Documents | docs, pages, files, notes agents saved | the item it came from |
+| Meetings | calendar events, recordings, transcripts, notes | title + day, so the event, recording and notes merge |
+| Plans | quarterly plans that work rolls up to | the period, e.g. `q4-2026` |
 | People | teammates and outside contacts | email, else name |
 | Teams | groups that own projects | team name |
 | Customers | companies you work with | email domain or company name |
 
-Relations: task *part of* project, task *assigned to* person, task/document/project *for* customer, document *written by* person, person *member of* team, project *owned by* team, and *mentions*. Mapping uses the structured hints connectors and agents send (`refs`: project, status, assignee, due, people, emails, customer, team), email domains (outside domains become customers) and names already in memory found in the text. It is idempotent, so re-syncs update in place.
+Relations: task/document/meeting *part of* project, task *assigned to* person, project/plan *has DRI* person, person *reports to* person (the org chart), person *member of* team (one or more), project *owned by* team, project/task/document/meeting *in* plan, meeting *attended by* / *held by* person, task/document/project/meeting *for* customer, document *written by* person, and *mentions*. Quarters named in text ("launch in Q1 2027") link the item to that plan automatically. Mapping uses the structured hints connectors and agents send (`refs`: project, status, assignee, due, people, emails, customer, team), email domains (outside domains become customers) and names already in memory found in the text. It is idempotent, so re-syncs update in place.
 
-Access never widens: an object is visible only through an item you can read (people and teams from the user directory are visible to everyone). Every item and object is embedded (OpenAI or Voyage if a key is set, otherwise a local hashing embedding) and search combines keyword and vector scores. Vectors live in SQLite and are compared brute force, which is fine to tens of thousands of rows; move to Postgres + pgvector beyond that.
+**Build structure in the hub.** Create projects, tasks, docs, meetings, plans and customers directly, link records by hand (DRI, manager, plan, attendees) and add a small **database inside any record** from a template (draft tracker with auto version numbers, timestamps and authors; decision log; checklist; blank). Pick two rows to see what changed: short fields side by side, long text as a line diff. Agents get the same in one call each (below).
+
+**Access is groups-based.** Records live in a *teamspace*: General (everyone), a team, a cross-team group such as People Ops, or Private. A person sees everything shared with every group they're in, so adding someone to a group shares it all and removing them takes it away. Restricted meetings are visible only to their attendees. On top of that, **column-level** permissions (a database column, or a private property on a core database such as Salary on People, readable only by chosen groups; values are stored apart so they never leave the database for anyone else) and **row-level** permissions (a database where each person sees only the rows they wrote, e.g. performance reviews). The same rules apply to agents, since they act as their person.
+
+Synced items never widen access: an object from an app is visible only through an item you can read (people and teams from the user directory are visible to everyone). Every item and object is embedded (OpenAI or Voyage if a key is set, otherwise a local hashing embedding) and search combines keyword and vector scores. Vectors live in SQLite and are compared brute force, which is fine to tens of thousands of rows; move to Postgres + pgvector beyond that.
 
 ## Connecting real tools
 
@@ -74,6 +80,20 @@ ${APP_URL}/api/oauth/callback/<connector-id>
 ```
 
 Tokens are encrypted at rest (AES-256-GCM, keyed off `APP_SECRET`).
+
+### Any app through Nango
+
+Gmail, Outlook, Microsoft Teams, Zoom, HubSpot, Salesforce, Zendesk, Intercom, Confluence, Dropbox, Asana and Stripe connect through [Nango](https://nango.dev) (open source; cloud or self-hosted). Set `NANGO_SECRET_KEY`, create an integration per app in Nango, and **Connect** opens Nango's Connect UI; Nango keeps and refreshes the credentials and proxies API calls, and the hub stores only the connection id. Without a key these apps run on sample data like the native ones. Adding another app is one entry in `src/lib/connectors/nango-apps.ts`: its streams, a fetcher per stream, and sample data.
+
+### Continuous sync
+
+Modeled on Notion Workers syncs. Each Nango app's streams are **incremental**: a fetcher asks the app only for what changed since a saved cursor (Gmail `after:`, Graph delta links, HubSpot/Intercom search by last modified, Salesforce SOQL, Zendesk's incremental export, Dropbox's change cursor, Stripe events) and returns upserts and explicit deletes, page by page. The cursor is saved after every page, so a run that stops resumes where it left off. Once a day a **full pass** re-reads everything and sweeps what's gone (mark and sweep, skipped if the pass fails partway).
+
+- **Push** where the app can: set Nango's webhook URL to `${APP_URL}/api/webhooks/nango`, and changes the app sends (forwarded webhooks from HubSpot, Salesforce, Zendesk…) trigger a pull for that connection within seconds, coalescing bursts. Native apps can push to `/api/webhooks/github`, `/linear` or `/jira` with a shared secret.
+- **Pull** otherwise: the scheduler pulls each app on its schedule (5 to 15 minutes for apps with change feeds, `SYNC_INTERVAL` for the rest).
+- Your own systems can push straight in with `POST /api/v1/context`.
+
+Every change goes through the same path as a first sync, so it's routed by the person's sharing choices and mapped into the ontology on ingest.
 
 ### Adding a connector
 
@@ -90,7 +110,12 @@ Create a token in **Hub → Agents**, then send `Authorization: Bearer hub_…`.
 | GET | `/api/v1/ontology` | Types, relations, how to navigate, and counts you can see |
 | GET | `/api/v1/memory/search?q=&type=` | Hybrid search, objects first |
 | GET | `/api/v1/memory/objects?type=&q=` | List objects of a type |
-| GET | `/api/v1/memory/objects/:id` | Properties, related objects and source items |
+| GET | `/api/v1/memory/objects/:id` | Properties, private fields you may read, related objects grouped by type, its databases and source items |
+| GET | `/api/v1/memory/navigate?to=Q4 2026&types=meeting,document,task&depth=2` | Jump to a record by name and get everything linked, newest first, in one call |
+| POST/DELETE | `/api/v1/memory/links` | Link or unlink two records `{ from, rel, to }` |
+| POST | `/api/v1/memory/databases` | New database inside a record or space `{ parent \| space, template, title }` |
+| GET/POST | `/api/v1/memory/databases/:id` | Read rows you may see / add a row `{ cells }` |
+| GET | `/api/v1/memory/databases/:id/compare?a=2&b=5` | What changed between two rows |
 | GET | `/api/v1/locations` | Location tree + where you can write |
 | GET | `/api/v1/skills/match?task=` | Before doing a task: is there a skill? Returns `route_to` or `suggest_skill` |
 | GET/POST | `/api/v1/skills` | List / create a skill (creator becomes manager) |
@@ -161,7 +186,7 @@ The Tasks database opens as a board grouped by status (Backlog, To do, In progre
 ## Known limits / next steps
 
 - Single-node: presence and live events are in-process. Move to Redis pub/sub or Postgres LISTEN/NOTIFY for multiple instances; move storage to Postgres (all SQL is in `repo.ts` / `skills.ts` / `workflows.ts`).
-- Sync runs on connect and on demand. Add scheduled syncs and provider webhooks for continuous intake (event triggers fire on new items found by a sync).
+- Nango fetchers follow each provider's documented API but have only been exercised against sample data here; check each one against a live Nango connection before relying on it.
 - Email sign-in is a dev stand-in. Swap in Google/Okta SSO.
 - Task → skill matching is keyword overlap (`src/lib/matching.ts`); swap for embeddings.
 - shadcn components were added by hand (the build sandbox couldn't reach the registry); `npx shadcn add <component>` works normally.

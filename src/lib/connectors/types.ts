@@ -16,7 +16,11 @@ export type ContextKind =
   /** Something to do that the hub itself created, e.g. a workflow dropping work in your inbox. */
   | "task"
   /** Written by an agent or a person directly, not pulled from a tool. */
-  | "memory";
+  | "memory"
+  /** A meeting recording, transcript or notes (Zoom, Granola, Teams). */
+  | "meeting"
+  /** A CRM or billing record: a deal, company, opportunity, subscription. */
+  | "record";
 
 /**
  * Who can read an entry. `private` lives under people/<handle>, `team` under teams/<team>,
@@ -28,7 +32,16 @@ export const VISIBILITIES: Visibility[] = ["private", "team", "org"];
 /** Per-stream sharing choice an employee makes during onboarding. */
 export type StreamSetting = Visibility | "off";
 
-export type ConnectorCategory = "Communication" | "Docs & knowledge" | "Engineering" | "Planning";
+export type ConnectorCategory =
+  | "Communication"
+  | "Docs & knowledge"
+  | "Engineering"
+  | "Planning"
+  | "Meetings"
+  | "Sales & CRM"
+  | "Support"
+  | "Storage"
+  | "Finance";
 
 /** A normalized piece of context emitted by a connector. */
 export interface ContextItemInput {
@@ -111,6 +124,25 @@ export interface MockProfile {
   role?: string | null;
 }
 
+/** One change from a sync run: an item to add or update, or one the app deleted. */
+export type SyncChange = { type: "upsert"; item: ContextItemInput } | { type: "delete"; externalId: string };
+
+/**
+ * Continuous sync, per stream. `incremental` returns only what changed since the saved cursor
+ * (and explicit deletes); `replace` returns everything and items not seen are swept afterwards.
+ * Runs on `schedule`, and right away when the app pushes a webhook (`push`).
+ */
+export interface SyncSpec {
+  mode: "incremental" | "replace";
+  schedule: "5m" | "15m" | "1h" | "1d";
+  /** The app can tell us when something changed (directly or through Nango), so we pull at once. */
+  push?: boolean;
+  execute(
+    token: string,
+    opts: { stream: string; state: unknown; full: boolean }
+  ): Promise<{ changes: SyncChange[]; hasMore: boolean; nextState: unknown }>;
+}
+
 export interface ConnectorDefinition {
   id: string;
   name: string;
@@ -125,6 +157,10 @@ export interface ConnectorDefinition {
   streams: StreamDefinition[];
   fetchAccountLabel(accessToken: string): Promise<string>;
   fetchContext(accessToken: string, opts: FetchContextOptions): Promise<ContextItemInput[]>;
+  /** Connected through Nango (the integration id in your Nango environment) instead of our own OAuth. */
+  nango?: { integration: string };
+  /** Continuous incremental sync. Connectors without one re-sync everything on a schedule. */
+  sync?: SyncSpec;
   /** Realistic sample data used when the connector has no OAuth credentials configured. */
   mock(profile: MockProfile, opts: FetchContextOptions): { accountLabel: string; items: ContextItemInput[] };
 }

@@ -36,7 +36,9 @@ export default async function MockConsent({
           <FlaskConical />
           <AlertTitle>Demo connection</AlertTitle>
           <AlertDescription>
-            {`${c.envPrefix}_CLIENT_ID and ${c.envPrefix}_CLIENT_SECRET aren't set, so this simulates ${c.name}'s consent screen and loads sample data.`}
+            {c.nango
+              ? `NANGO_SECRET_KEY isn't set, so this simulates ${c.name}'s sign-in and loads sample data. With a Nango key, Nango's Connect UI opens instead.`
+              : `${c.envPrefix}_CLIENT_ID and ${c.envPrefix}_CLIENT_SECRET aren't set, so this simulates ${c.name}'s consent screen and loads sample data.`}
           </AlertDescription>
         </Alert>
         <Card>

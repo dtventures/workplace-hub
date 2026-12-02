@@ -10,7 +10,7 @@ import {
   teamOf,
   type User,
 } from "./repo";
-import type { Visibility } from "./connectors/types";
+import type { ConnectorDefinition, ContextItemInput, StreamSetting, Visibility } from "./connectors/types";
 import { eventsForItem } from "./events-catalog";
 import { fireEvent } from "./workflows";
 import { pruneObjects, saveToMemory } from "./memory";
@@ -43,37 +43,10 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
     const keep: string[] = [];
     const routed: Record<string, number> = {};
     for (const item of items) {
-      const setting = settings[item.stream];
-      if (!setting || setting === "off") continue;
-      const def = c.streams.find((s) => s.id === item.stream);
-      const visibility = setting as Visibility;
-      const location = locationFor({
-        visibility,
-        area: def?.area ?? item.stream,
-        source: c.id,
-        handle: user.handle,
-        team: teamOf(user),
-      });
-      const saved = saveToMemory(user, {
-          visibility,
-          location,
-          source: "connector",
-          connectorId: c.id,
-          stream: item.stream,
-          externalId: item.externalId,
-          kind: item.kind,
-          title: item.title,
-          body: item.body,
-          url: item.url,
-          author: item.author,
-          occurredAt: item.occurredAt,
-          refs: item.refs,
-        });
+      const saved = ingestItem(user, c, settings, item, Boolean(conn.last_synced_at));
+      if (!saved) continue;
       keep.push(saved.id);
-      // New items fire event-driven workflows, except on the very first sync (that's history, not news).
-      if (saved.created && conn.last_synced_at)
-        for (const ev of eventsForItem(c.id, item.stream, item.kind)) fireEvent(user, ev, { title: item.title, body: item.body, url: item.url });
-      routed[location] = (routed[location] ?? 0) + 1;
+      routed[saved.location] = (routed[saved.location] ?? 0) + 1;
     }
     pruneEntries(user.id, c.id, keep);
     pruneObjects();
@@ -92,4 +65,41 @@ export async function syncConnector(user: User, connectorId: string): Promise<{ 
     recordEvent(user, "sync.failed", { connector: c.id, name: c.name, error: message });
     throw err;
   }
+}
+
+/**
+ * Route one item from an app into Memory by the person's sharing choice for its stream, and
+ * map it onto the ontology. Returns null when that stream is off. Shared by full syncs,
+ * incremental syncs and webhook pushes, so every change is organized the same way.
+ */
+export function ingestItem(
+  user: User,
+  c: ConnectorDefinition,
+  settings: Record<string, StreamSetting>,
+  item: ContextItemInput,
+  announce: boolean
+): { id: string; created: boolean; location: string } | null {
+  const setting = settings[item.stream];
+  if (!setting || setting === "off") return null;
+  const def = c.streams.find((s) => s.id === item.stream);
+  const visibility = setting as Visibility;
+  const location = locationFor({ visibility, area: def?.area ?? item.stream, source: c.id, handle: user.handle, team: teamOf(user) });
+  const saved = saveToMemory(user, {
+    visibility,
+    location,
+    source: "connector",
+    connectorId: c.id,
+    stream: item.stream,
+    externalId: item.externalId,
+    kind: item.kind,
+    title: item.title,
+    body: item.body,
+    url: item.url,
+    author: item.author,
+    occurredAt: item.occurredAt,
+    refs: item.refs,
+  });
+  // New items fire event-driven workflows, except on the very first sync (that's history, not news).
+  if (saved.created && announce) for (const ev of eventsForItem(c.id, item.stream, item.kind)) fireEvent(user, ev, { title: item.title, body: item.body, url: item.url });
+  return { ...saved, location };
 }

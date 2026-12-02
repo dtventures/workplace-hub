@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER = { name: "workplace-hub", title: "Workplace Hub", version: "0.1.0" };
-const READ_ONLY = new Set(["web.search", "web.scrape", "memory.search", "memory.get", "skills.match"]);
+const READ_ONLY = new Set(["web.search", "web.scrape", "memory.search", "memory.get", "memory.navigate", "memory.compare", "skills.match"]);
 
 const mcpName = (n: string) => n.replace(/\./g, "_");
 
@@ -24,7 +24,7 @@ const EXTRA = [
   {
     name: "memory_ontology",
     title: "Memory map",
-    description: "The object types in Memory (projects, tasks, documents, people, teams, customers), how they relate, and how to navigate them.",
+    description: "The databases in Memory (projects, tasks, documents, meetings, plans, people, teams, customers), how they relate, the spaces that control access, and how to navigate them.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
@@ -61,7 +61,7 @@ async function handle(user: User, m: Msg) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER,
         instructions:
-          "Your company's shared Memory. Start with memory_search; open results with memory_get to follow relations (customer → projects → tasks). Call memory_ontology to see the types. Results respect the signed-in person's permissions.",
+          "Your company's shared Memory, organized into databases (projects, tasks, documents, meetings, plans, people, teams, customers) with typed relations. When you know what you're looking for, jump to it with memory_navigate (\"Q4 2026\", a project, a customer) and read what's linked instead of searching; use memory_search otherwise. memory_get opens a record with its databases; memory_compare diffs two rows (e.g. drafts). Call memory_ontology for the full map. Results respect the signed-in person's permissions, including private columns and rows.",
       });
     }
     case "ping":

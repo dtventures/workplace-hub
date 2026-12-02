@@ -8,6 +8,7 @@ import {
   createApiToken,
   deleteConnection,
   getConnection,
+  getConnectionTokens,
   listConnections,
   markOnboarded,
   recordEvent,
@@ -24,7 +25,7 @@ import { audit, setAccess } from "@/lib/audit";
 import { decideDocUpdate } from "@/lib/freshness";
 import { handOverRunFiles } from "@/lib/drive";
 import { getConnector, resolveStreamSettings } from "@/lib/connectors/registry";
-import { syncConnector } from "@/lib/intake";
+import { runSync } from "@/lib/sync";
 import { createSkill, findManagedByName, publishVersion, reviewRun, setReviewRequired } from "@/lib/skills";
 import { parseSkillMd } from "@/lib/skill-md";
 import { createWorkflow, deleteWorkflow, deliverWorkflowResult, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
@@ -90,6 +91,12 @@ export async function saveProfile(_: FormState, form: FormData): Promise<FormSta
 export async function disconnect(connectorId: string) {
   const user = await requireUser();
   const c = getConnector(connectorId);
+  if (c?.nango) {
+    // Revoke at Nango too, so the app's credentials don't outlive the connection.
+    const ref = getConnectionTokens(user.id, connectorId)?.accessToken;
+    const { nangoConfigured, deleteNangoConnection } = await import("@/lib/nango");
+    if (ref && nangoConfigured() && getConnection(user.id, connectorId)?.mode === "live") await deleteNangoConnection(c.nango.integration, ref);
+  }
   deleteConnection(user.id, connectorId);
   pruneObjects();
   recordEvent(user, "connector.disconnected", { connector: connectorId, name: c?.name ?? connectorId });
@@ -99,9 +106,9 @@ export async function disconnect(connectorId: string) {
 export async function syncNow(connectorId: string): Promise<FormState> {
   const user = await requireUser();
   try {
-    const { count } = await syncConnector(user, connectorId);
+    const { count, deleted } = await runSync(user, connectorId, { trigger: "manual" });
     revalidatePath("/", "layout");
-    return { ok: `Synced ${count} items` };
+    return { ok: `Synced ${count} new or changed item${count === 1 ? "" : "s"}${deleted ? `, removed ${deleted}` : ""}` };
   } catch (e) {
     revalidatePath("/", "layout");
     return { error: e instanceof Error ? e.message : "Sync failed" };
@@ -125,7 +132,7 @@ export async function saveSharing(_: FormState, form: FormData): Promise<FormSta
     }
     setStreamSettings(user.id, c.id, next);
     try {
-      await syncConnector(user, c.id);
+      await runSync(user, c.id, { trigger: "manual", full: true });
     } catch (e) {
       errors.push(`${c.name}: ${e instanceof Error ? e.message : "sync failed"}`);
     }
@@ -423,4 +430,41 @@ export async function restoreFileVersionAction(id: string, version: number): Pro
   }
   revalidatePath(`/hub/drive/${id}`);
   return { ok: `Restored version ${version}` };
+}
+
+/* ───────────── connecting apps through Nango ───────────── */
+
+/** A Connect UI session for one app, so the browser can open Nango's sign-in. */
+export async function startNangoConnect(connectorId: string): Promise<{ token?: string; connectUrl?: string; apiUrl?: string; error?: string }> {
+  const user = await requireUser();
+  const c = getConnector(connectorId);
+  if (!c?.nango) return { error: "Unknown app" };
+  try {
+    const { createConnectSession, nangoConnectUrl, nangoHost } = await import("@/lib/nango");
+    return { token: await createConnectSession(user, c.nango.integration), connectUrl: nangoConnectUrl(), apiUrl: nangoHost() };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't reach Nango" };
+  }
+}
+
+/** Connect UI reported a new connection: verify it, save it, and run the first sync. */
+export async function finishNangoConnect(connectorId: string, state: string, connectionId: string): Promise<{ returnTo?: string; error?: string }> {
+  const user = await requireUser();
+  const c = getConnector(connectorId);
+  if (!c?.nango) return { error: "Unknown app" };
+  const { completeNangoConnection } = await import("@/lib/oauth");
+  let returnTo: string;
+  try {
+    returnTo = await completeNangoConnection(user, c, state, connectionId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Connection failed" };
+  }
+  const sep = returnTo.includes("?") ? "&" : "?";
+  try {
+    await runSync(user, c.id, { trigger: "connect", full: true });
+    revalidatePath("/", "layout");
+    return { returnTo: `${returnTo}${sep}connected=${encodeURIComponent(c.name)}` };
+  } catch (e) {
+    return { returnTo: `${returnTo}${sep}error=${encodeURIComponent(`${c.name} connected, but the first sync failed: ${e instanceof Error ? e.message : e}`)}` };
+  }
 }

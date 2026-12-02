@@ -6,9 +6,18 @@ import { listDocUpdates } from "@/lib/freshness";
 import { pendingReviews } from "@/lib/skills";
 import { requireUser } from "@/lib/session";
 import { env } from "@/lib/env";
-import { listApiTokens, queryEntries, teamOf, type User } from "@/lib/repo";
-import { listObjects, objectCounts, searchMemory, type MemoryObject } from "@/lib/memory";
-import { OBJECT_TYPES, TYPES, typeBySlug, type ObjectType } from "@/lib/ontology";
+import { isAdmin, listApiTokens, queryEntries, teamOf, type User } from "@/lib/repo";
+import { allGroups, CREATABLE, listObjects, listSpaces, objectCounts, orgChart, searchMemory, spaceMembers, type MemoryObject } from "@/lib/memory";
+import { listCollections } from "@/lib/collections";
+import { listFields } from "@/lib/fields";
+import { COLLECTION_TEMPLATES, OBJECT_TYPES, TYPES, typeBySlug, type ObjectType } from "@/lib/ontology";
+import { NewRecord } from "@/components/hub/memory/record-forms";
+import { DatabaseLink, NewDatabase } from "@/components/hub/memory/database-forms";
+import { AddPrivateField, MemberToggle, NewTeamspace } from "@/components/hub/memory/space-admin";
+import { OrgChart } from "@/components/hub/memory/org-chart";
+import { TypeIcon } from "@/components/hub/memory/type-icon";
+import { Lock } from "lucide-react";
+import { db } from "@/lib/db";
 import { MemoryNav } from "@/components/hub/memory/memory-nav";
 import { MemoryOverview } from "@/components/hub/memory/overview";
 import { TaskBoard } from "@/components/hub/memory/task-board";
@@ -33,7 +42,7 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-type SP = { view?: string; mine?: string; tab?: string; db?: string; iq?: string; scope?: string; area?: string; source?: string; q?: string; files?: string };
+type SP = { view?: string; mine?: string; tab?: string; db?: string; iq?: string; scope?: string; area?: string; source?: string; q?: string; files?: string; space?: string };
 
 export default async function HubPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
@@ -59,12 +68,17 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
   const counts = objectCounts(user);
   const items = queryEntries(user, { limit: 200 }).length;
   const def = sp.db ? typeBySlug(sp.db) : undefined;
-  const active = sp.q ? "search" : sp.db === "items" ? "items" : def ? def.slug : "overview";
+  const spaces = listSpaces(user);
+  const space = sp.space ? spaces.find((x) => x.id === sp.space) : undefined;
+  const spaceOptions = spaces.map(({ id, name }) => ({ id, name }));
+  const active = sp.q ? "search" : space ? `space:${space.id}` : sp.db === "items" ? "items" : def ? def.slug : "overview";
   const suggestions = suggestWorkflows(user).length;
   const docUpdates = listDocUpdates(user, { mine: true });
   const reviews = pendingReviews(user);
   let body: React.ReactNode;
+  let actions: React.ReactNode = null;
   if (sp.q) body = <SearchResults q={sp.q} hits={await searchMemory(user, sp.q, { limit: 30 })} />;
+  else if (space) body = <SpaceView user={user} space={space} spaces={spaceOptions} />;
   else if (sp.db === "items") body = <ItemsView user={user} sp={sp} />;
   else if (def?.type === "task") {
     const all = listObjects(user, { type: "task", limit: 300 });
@@ -89,14 +103,42 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
       </div>
     );
   }
+  else if (def?.type === "person" && sp.view === "org") body = <OrgChart roots={orgChart(user)} />;
   else if (def) body = <ObjectTable type={def.type} objects={listObjects(user, { type: def.type, limit: 300 })} />;
   else {
     const recent = Object.fromEntries(OBJECT_TYPES.map((t) => [t, listObjects(user, { type: t, limit: 3 })])) as Record<ObjectType, MemoryObject[]>;
     body = <MemoryOverview counts={counts} recent={recent} />;
   }
-  const heading = sp.q ? `Results for “${sp.q}”` : sp.db === "items" ? "Everything synced" : def ? def.label : "Memory";
+  if (def && !sp.q && !space) {
+    const groupName = new Map(allGroups().map((g) => [g.id, g.name]));
+    const fields = listFields(def.type);
+    actions = (
+      <div className="flex flex-wrap items-center gap-2">
+        {def.type === "person" && (
+          <div className="bg-muted inline-flex rounded-lg p-[3px]" data-testid="people-views">
+            {[["", "Table"], ["org", "Org chart"]].map(([v, l]) => (
+              <Link key={v} href={`/hub?db=people${v ? `&view=${v}` : ""}`} className={`rounded-md px-3 py-1 text-sm font-medium ${(sp.view ?? "") === v ? "bg-card shadow-xs" : "text-muted-foreground"}`}>
+                {l}
+              </Link>
+            ))}
+          </div>
+        )}
+        {fields.map((f) => (
+          <span key={f.key} className="text-muted-foreground inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs" data-field-def={f.key}>
+            {f.readers.length > 0 && <Lock className="size-3" />} {f.label}
+            {f.readers.length > 0 && <span>· only {f.readers.map((r) => groupName.get(r) ?? r).join(", ")}</span>}
+          </span>
+        ))}
+        {isAdmin(user) && <AddPrivateField type={def.type} groups={allGroups()} />}
+        {CREATABLE.includes(def.type) && <NewRecord type={def.type} singular={def.singular} spaces={spaceOptions} />}
+      </div>
+    );
+  }
+  const heading = sp.q ? `Results for “${sp.q}”` : space ? space.name : sp.db === "items" ? "Everything synced" : def ? def.label : "Memory";
   const sub = sp.q
-    ? "Projects, tasks, documents, people, teams and customers first, then the raw items they came from."
+    ? "Projects, tasks, documents, meetings, plans, people, teams and customers first, then the raw items they came from."
+    : space
+      ? space.description
     : sp.db === "items"
       ? "Every item your apps and agents added, before it was organized."
       : def
@@ -105,7 +147,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
       <aside className="lg:sticky lg:top-20 lg:self-start">
-        <MemoryNav active={active} counts={counts} items={items} />
+        <MemoryNav active={active} counts={counts} items={items} spaces={spaces} admin={isAdmin(user) ? <NewTeamspace /> : undefined} />
       </aside>
       <div className="min-w-0 space-y-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
@@ -118,7 +160,8 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
             <Input name="q" defaultValue={sp.q} placeholder="Search memory" aria-label="Search memory" className="bg-card pl-8" />
           </form>
         </div>
-        {!sp.q && !sp.db && docUpdates.length + reviews.length > 0 && (
+        {actions}
+        {!sp.q && !sp.db && !space && docUpdates.length + reviews.length > 0 && (
           <Card className="gap-3 border-amber-300 py-4 dark:border-amber-700" data-testid="needs-review">
             <CardContent className="space-y-2 px-4">
               <div className="flex items-center gap-2 text-sm font-medium">
@@ -139,7 +182,7 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
             </CardContent>
           </Card>
         )}
-        {!sp.q && !sp.db && suggestions > 0 && (
+        {!sp.q && !sp.db && !space && suggestions > 0 && (
           <Link href="/hub?tab=workflows" className="bg-card hover:bg-accent/50 flex items-center gap-3 rounded-xl border p-4 text-sm transition-colors" data-testid="suggestion-banner">
             <Sparkles className="size-4 shrink-0" />
             <span className="flex-1">
@@ -148,8 +191,8 @@ async function MemoryTab({ user, sp }: { user: User; sp: SP }) {
             </span>
           </Link>
         )}
-        {(def && def.type !== "task") || sp.q ? <Card><CardContent>{body}</CardContent></Card> : body}
-        {!sp.q && !sp.db && <ActivityFeed />}
+        {(def && def.type !== "task" && !space) || sp.q ? <Card><CardContent>{body}</CardContent></Card> : body}
+        {!sp.q && !sp.db && !space && <ActivityFeed />}
       </div>
     </div>
   );
@@ -257,5 +300,77 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
     >
       {children}
     </Link>
+  );
+}
+
+/**
+ * A teamspace: the records filed in it (and synced items shared with the same people), its
+ * databases, and who's in it. Membership is access, so adding someone shares all of this.
+ */
+function SpaceView({ user, space, spaces }: { user: User; space: { id: string; name: string; kind: string }; spaces: { id: string; name: string }[] }) {
+  const objects = listObjects(user, { space: space.id, limit: 300 }).filter((o) => o.type !== "person" && o.type !== "team");
+  const byType = OBJECT_TYPES.map((t) => [t, objects.filter((o) => o.type === t)] as const).filter(([, xs]) => xs.length);
+  const dbs = listCollections(user, { space: space.id });
+  const members = spaceMembers(space.id);
+  const everyone = space.kind === "team" && isAdmin(user) ? (db.prepare("SELECT id, name, team FROM users ORDER BY name").all() as { id: string; name: string; team: string | null }[]) : [];
+  const ids = new Set(members.map((m) => m.id));
+  return (
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]" data-testid="space-view">
+      <div className="min-w-0 space-y-5">
+        <div className="flex flex-wrap gap-2">
+          {CREATABLE.filter((t) => t !== "customer").map((t) => (
+            <NewRecord key={t} type={t} singular={TYPES[t].singular} spaces={spaces} defaultSpace={space.id} />
+          ))}
+        </div>
+        {byType.length === 0 && (
+          <Card>
+            <CardContent className="text-muted-foreground py-10 text-center text-sm">Nothing filed here yet. Create a project, plan or meeting, or share an app&apos;s items with this group.</CardContent>
+          </Card>
+        )}
+        {byType.map(([t, xs]) => (
+          <Card key={t} className="gap-3">
+            <CardHeader>
+              <h2 className="flex items-center gap-2 font-medium">
+                <TypeIcon type={t} className="text-foreground" /> {TYPES[t].label}
+                <span className="text-muted-foreground text-sm font-normal tabular-nums">{xs.length}</span>
+              </h2>
+            </CardHeader>
+            <CardContent>
+              <ObjectTable type={t} objects={xs.slice(0, 20)} />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="space-y-5">
+        <Card className="gap-3">
+          <CardHeader>
+            <h2 className="font-medium">Databases</h2>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {dbs.map((d) => (
+              <DatabaseLink key={d.id} id={d.id} title={d.title} rows={d.row_count ?? 0} template={d.template} />
+            ))}
+            <NewDatabase space={space.id} templates={Object.entries(COLLECTION_TEMPLATES).map(([id, t]) => ({ id, label: t.label, description: t.description }))} />
+          </CardContent>
+        </Card>
+        {space.kind === "team" && (
+          <Card className="gap-3" data-testid="space-members">
+            <CardHeader>
+              <h2 className="font-medium">Members</h2>
+              <p className="text-muted-foreground text-xs">Everyone here sees what&apos;s shared with {space.name}. People join or leave, and access follows.</p>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {(everyone.length ? everyone : members).map((m) => (
+                <div key={m.id} className="flex items-center gap-2">
+                  <span className="flex-1 truncate">{m.name}</span>
+                  {members.find((x) => x.id === m.id)?.home && <span className="text-muted-foreground text-xs">home team</span>}
+                  {everyone.length > 0 && <MemberToggle space={space.id} userId={m.id} name={m.name} member={ids.has(m.id)} locked={members.find((x) => x.id === m.id)?.home} />}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
   );
 }

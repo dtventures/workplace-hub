@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Unplug } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw, Unplug, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { disconnect, syncNow } from "@/app/actions";
 import { ConnectorLogo } from "@/components/connector-logo";
@@ -26,12 +26,16 @@ export function ConnectorCard({ c, returnTo, hint }: { c: ConnectorSummary; retu
         <CardAction>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Badge variant={c.mode === "live" ? "secondary" : "outline"}>{c.mode === "live" ? "OAuth" : "Demo"}</Badge>
+              <Badge variant={c.mode === "live" ? "secondary" : "outline"}>{c.mode === "live" ? (c.via === "nango" ? "Nango" : "OAuth") : "Demo"}</Badge>
             </TooltipTrigger>
             <TooltipContent className="max-w-60">
               {c.mode === "live"
-                ? "Connects through the provider's real OAuth flow."
-                : `No ${c.envPrefix}_CLIENT_ID / ${c.envPrefix}_CLIENT_SECRET set, so this uses a simulated consent screen and sample data.`}
+                ? c.via === "nango"
+                  ? "Signs in through Nango Connect. Nango keeps and refreshes the credentials."
+                  : "Connects through the provider's real OAuth flow."
+                : c.via === "nango"
+                  ? "NANGO_SECRET_KEY isn't set, so this uses a simulated sign-in and sample data."
+                  : `No ${c.envPrefix}_CLIENT_ID / ${c.envPrefix}_CLIENT_SECRET set, so this uses a simulated consent screen and sample data.`}
             </TooltipContent>
           </Tooltip>
         </CardAction>
@@ -60,6 +64,12 @@ export function ConnectorCard({ c, returnTo, hint }: { c: ConnectorSummary; retu
         ) : (
           <p className="text-muted-foreground">
             Shares: {c.streams.filter((s) => s.defaultEnabled).map((s) => s.label.toLowerCase()).join(", ")}
+          </p>
+        )}
+        {c.sync && (
+          <p className="text-muted-foreground mt-2 flex items-center gap-1 text-xs" data-testid="sync-plan">
+            {c.sync.push && <Zap className="size-3" />}
+            {c.sync.push ? "Live updates when it changes" : "Checks for changes"} · {c.sync.push ? "backup pull " : ""}every {c.sync.schedule.replace("m", " min").replace("h", " hour").replace("1d", "day")}
           </p>
         )}
         {hint && !conn && (

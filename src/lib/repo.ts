@@ -28,6 +28,17 @@ export const isAdmin = (u: Pick<User, "access">) => u.access === "admin";
 /** Team slug used for routing; everyone without a team lands in "general". */
 export const teamOf = (u: Pick<User, "team">) => slugify(u.team);
 
+/**
+ * Every group a person belongs to: their home team plus any teamspace they were added to.
+ * Access follows membership, so adding someone to a group shares everything in it at once.
+ */
+export function teamsOf(u: Pick<User, "id" | "team">): string[] {
+  const extra = db.prepare("SELECT team FROM team_members WHERE user_id = ?").all(u.id) as { team: string }[];
+  return [...new Set([teamOf(u), ...extra.map((r) => r.team)])];
+}
+/** SQL for "this row's team is one of the viewer's groups"; bind JSON.stringify(teamsOf(viewer)). */
+export const IN_MY_TEAMS = (col: string) => `${col} IN (SELECT value FROM json_each(?))`;
+
 export function getUser(id: string): User | undefined {
   return db.prepare("SELECT * FROM users WHERE id = ?").get(id) as User | undefined;
 }
@@ -105,6 +116,29 @@ export interface Connection {
   last_synced_at: string | null;
   last_error: string | null;
   created_at: string;
+  /** 'oauth' (our own flow) or 'nango'. */
+  provider?: string;
+  /** The connection's id at Nango, so its webhooks find it. */
+  external_ref?: string | null;
+  last_full_sync_at?: string | null;
+}
+
+/** Record that a connection goes through Nango, and its Nango connection id. */
+export function setConnectionProvider(userId: string, connectorId: string, provider: "oauth" | "nango", externalRef: string | null) {
+  db.prepare("UPDATE connections SET provider = ?, external_ref = ? WHERE user_id = ? AND connector_id = ?").run(provider, externalRef, userId, connectorId);
+}
+
+export function connectionsByExternalRef(ref: string): Connection[] {
+  return (db.prepare("SELECT * FROM connections WHERE external_ref = ?").all(ref) as unknown as ConnectionRow[]).map(toConnection);
+}
+
+/** Every connection, for the sync scheduler. */
+export function allConnections(): Connection[] {
+  return (db.prepare("SELECT * FROM connections ORDER BY last_synced_at").all() as unknown as ConnectionRow[]).map(toConnection);
+}
+
+export function markFullSync(userId: string, connectorId: string) {
+  db.prepare("UPDATE connections SET last_full_sync_at = datetime('now') WHERE user_id = ? AND connector_id = ?").run(userId, connectorId);
 }
 
 type ConnectionRow = Omit<Connection, "stream_settings"> & {
@@ -313,8 +347,8 @@ export interface EntryQuery {
 
 /** Everything the viewer may read: their own entries, their team's, and the org's. */
 export function queryEntries(viewer: User, { prefix, q, kind, limit = 50 }: EntryQuery = {}): Entry[] {
-  const where = ["(e.visibility = 'org' OR (e.visibility = 'team' AND e.team = ?) OR e.owner_id = ?)"];
-  const params: (string | number)[] = [teamOf(viewer), viewer.id];
+  const where = [`(e.visibility = 'org' OR (e.visibility = 'team' AND ${IN_MY_TEAMS("e.team")}) OR e.owner_id = ?)`];
+  const params: (string | number)[] = [JSON.stringify(teamsOf(viewer)), viewer.id];
   if (prefix) {
     where.push("(e.location = ? OR e.location LIKE ? ESCAPE '\\')");
     params.push(prefix.replace(/\/$/, ""), prefix.replace(/\/$/, "").replace(/[%_\\]/g, (m) => `\\${m}`) + "/%");
@@ -341,10 +375,10 @@ export function locationCounts(viewer: User): { location: string; count: number 
   return db
     .prepare(
       `SELECT location, COUNT(*) AS count FROM entries e
-       WHERE (e.visibility = 'org' OR (e.visibility = 'team' AND e.team = ?) OR e.owner_id = ?)
+       WHERE (e.visibility = 'org' OR (e.visibility = 'team' AND ${IN_MY_TEAMS("e.team")}) OR e.owner_id = ?)
        GROUP BY location ORDER BY location`
     )
-    .all(teamOf(viewer), viewer.id) as unknown as { location: string; count: number }[];
+    .all(JSON.stringify(teamsOf(viewer)), viewer.id) as unknown as { location: string; count: number }[];
 }
 
 export function countEntriesByConnector(ownerId: string): Record<string, number> {

@@ -85,10 +85,10 @@ export const google: ConnectorDefinition = {
       { externalId: "event:1", stream: "calendar", kind: "event", title: "New joiner welcome session", body: "Intro to the company, tools and rituals.", occurredAt: hoursAhead(18), author: "people@acme.com" },
       { externalId: "event:2", stream: "calendar", kind: "event", title: `1:1 with your manager`, body: "First-week check-in", occurredAt: hoursAhead(26) },
       { externalId: "event:3", stream: "calendar", kind: "event", title: `${profile.team || "Team"} weekly planning`, occurredAt: hoursAhead(50) },
-      { externalId: "event:4", stream: "calendar", kind: "event", title: "Northwind kickoff", body: "Scope the data migration and agree on the launch date.", occurredAt: hoursAhead(30), refs: { emails: ["dana@northwind.com", "lee@northwind.com", profile.email] } },
+      { externalId: "event:4", stream: "calendar", kind: "event", title: "Northwind kickoff", body: "Scope the data migration and agree on a Q1 2027 launch date.", occurredAt: hoursAhead(30), refs: { project: "Ingest pipeline", emails: ["dana@northwind.com", "lee@northwind.com", profile.email] } },
       { externalId: "file:1", stream: "drive", kind: "document", title: "Engineering onboarding checklist", url: "https://docs.google.com", author: "Priya", occurredAt: hoursAgo(6) },
       { externalId: "file:2", stream: "drive", kind: "file", title: "Org chart 2026", url: "https://docs.google.com", author: "People team", occurredAt: hoursAgo(72) },
-      { externalId: "file:3", stream: "drive", kind: "document", title: "Northwind migration plan", body: "Phased cut-over of Northwind's data to the ingest service.", url: "https://docs.google.com", author: "Priya", occurredAt: hoursAgo(12), refs: { customer: "Northwind", project: "Ingest pipeline" } },
+      { externalId: "file:3", stream: "drive", kind: "document", title: "Northwind migration plan", body: "Phased cut-over of Northwind's data to the ingest service, live in Q1 2027.", url: "https://docs.google.com", author: "Priya", occurredAt: hoursAgo(12), refs: { customer: "Northwind", project: "Ingest pipeline" } },
     ];
     return { accountLabel: profile.email, items: all.filter((i) => streams.includes(i.stream)) };
   },

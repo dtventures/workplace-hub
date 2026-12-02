@@ -5,9 +5,10 @@ import { github } from "./github";
 import { notion } from "./notion";
 import { linear } from "./linear";
 import { jira } from "./jira";
+import { nangoApps } from "./nango-apps";
 
-/** Order here is the order shown in onboarding. */
-export const connectors: ConnectorDefinition[] = [slackConnector, google, github, notion, linear, jira];
+/** Order here is the order shown in onboarding: native connectors first, then apps through Nango. */
+export const connectors: ConnectorDefinition[] = [slackConnector, google, github, notion, linear, jira, ...nangoApps];
 
 const byId = new Map(connectors.map((c) => [c.id, c]));
 
