@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, FileText, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowLeft, Download, PenLine, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { getSkill, listRuns, listVersions } from "@/lib/skills";
 import { TOOLS } from "@/lib/toolbox";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { RelativeTime } from "@/components/hub/relative-time";
-import { PublishVersion } from "./publish-version";
+import { Markdown } from "@/components/hub/markdown";
+import { FileIcon } from "@/components/hub/file-icon";
 import { ReviewToggle, RunReview } from "@/components/hub/review-client";
 import { filesForRun } from "@/lib/drive";
 
@@ -49,6 +50,7 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
               <Sparkles className="size-5" /> {skill.name}
               <Badge variant="outline">v{skill.current_version}</Badge>
+              {skill.status !== "active" && <Badge variant="secondary">{skill.status === "paused" ? "Paused" : "Draft"}</Badge>}
             </h1>
             <p className="text-muted-foreground max-w-2xl">{skill.description}</p>
             <p className="text-muted-foreground text-sm">
@@ -62,11 +64,20 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
               )}
             </p>
           </div>
-          <Button variant="outline" asChild>
-            <a href={`/api/v1/skills/${skill.id}/skill.md`}>
-              <Download /> Download SKILL.md
-            </a>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isManager && (
+              <Button asChild data-testid="edit-skill">
+                <Link href={`/hub/skills/${skill.slug}/edit`}>
+                  <PenLine /> Edit skill
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <a href={`/api/v1/skills/${skill.id}/skill.md`}>
+                <Download /> Download SKILL.md
+              </a>
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -77,9 +88,9 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                 <CardDescription>What runs every time someone&apos;s agent uses this skill</CardDescription>
               </CardHeader>
               <CardContent>
-                <pre className="bg-muted max-h-[480px] overflow-auto rounded-md p-4 text-sm leading-relaxed whitespace-pre-wrap" data-testid="instructions">
-                  {skill.instructions}
-                </pre>
+                <div className="max-h-[480px] overflow-auto" data-testid="instructions">
+                  <Markdown text={skill.instructions ?? ""} />
+                </div>
               </CardContent>
             </Card>
 
@@ -116,9 +127,9 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                           <p className="text-muted-foreground text-xs">Note: {r.review_note}</p>
                         )}
                         {r.output && withoutFileLinks(r.output) ? (
-                          <pre className="bg-muted mt-1 max-h-48 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap" data-testid="run-output">
-                            {withoutFileLinks(r.output)}
-                          </pre>
+                          <div className="bg-muted/40 mt-1 max-h-64 overflow-auto rounded-lg border p-3" data-testid="run-output">
+                            <Markdown text={withoutFileLinks(r.output)} compact />
+                          </div>
                         ) : (
                           r.review_status === "pending" && <p className="text-muted-foreground text-xs">The result is with the skill&apos;s owner for review.</p>
                         )}
@@ -128,7 +139,7 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                             .filter((f) => f.owner_id === user.id || isManager)
                             .map((f) => (
                               <a key={f.id} href={`/hub/drive/${f.id}`} className="mr-3 inline-flex items-center gap-1 text-xs underline underline-offset-2">
-                                <FileText className="size-3.5" /> {f.name}
+                                <FileIcon name={f.name} mime={f.mime} className="size-3.5" /> {f.name}
                               </a>
                             ))}
                         {isManager && r.review_status === "pending" && <RunReview runId={r.id} />}
@@ -198,7 +209,6 @@ export default async function SkillPage({ params }: { params: Promise<{ slug: st
                 </CardContent>
               </Card>
             )}
-            {isManager && <PublishVersion id={skill.id} current={skill.instructions ?? ""} />}
           </div>
         </div>
       </main>

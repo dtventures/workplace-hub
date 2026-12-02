@@ -195,6 +195,52 @@ export function publishVersion(
   return version;
 }
 
+export interface SkillEdit {
+  name: string;
+  description: string;
+  visibility: "team" | "org";
+  status: SkillStatus;
+  instructions: string;
+  triggers: string[];
+  tools: string[];
+  changelog?: string;
+}
+
+/**
+ * Edit a skill in the hub. Name, description, sharing and status change in place; a change to
+ * what runs (instructions, triggers or tools) ships as a new version, so every run stays tied to
+ * the exact instructions it used. Only the manager can edit.
+ */
+export function updateSkill(editor: User, skillId: string, input: SkillEdit): { version: number; shipped: boolean } {
+  const f = getSkill(editor, skillId);
+  if (!f) throw new Error("Skill not found");
+  if (f.manager_id !== editor.id) throw new Error("Only the skill's manager can edit it");
+  const name = input.name.trim();
+  if (!name) throw new Error("Give the skill a name");
+  if (!input.instructions.trim()) throw new Error("Add instructions");
+  const triggers = [...new Set(input.triggers.map((t) => t.trim()).filter(Boolean))];
+  if (!triggers.length) throw new Error("Add at least one request it handles");
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const changed: string[] = [];
+  if (input.instructions.trim() !== (f.instructions ?? "").trim()) changed.push("instructions");
+  if (!same(triggers, f.triggers)) changed.push("requests it handles");
+  if (!same(input.tools, f.tools)) changed.push("tools");
+  db.prepare("UPDATE skills SET name = ?, description = ?, visibility = ?, status = ?, updated_at = datetime('now') WHERE id = ?").run(
+    name,
+    input.description.trim(),
+    input.visibility,
+    input.status,
+    f.id
+  );
+  if (!changed.length) {
+    recordEvent(editor, "skill.edited", { name, slug: f.slug });
+    return { version: f.current_version, shipped: false };
+  }
+  const note = input.changelog?.trim() || `Updated ${changed.join(", ")}`;
+  const version = publishVersion(editor, f.id, input.instructions.trim(), note, triggers, input.tools);
+  return { version, shipped: true };
+}
+
 export function requestRun(requester: User, skillId: string, input: string, via?: string, workflowRunId?: string): SkillRun {
   const f = getSkill(requester, skillId);
   if (!f) throw new Error("Skill not found");

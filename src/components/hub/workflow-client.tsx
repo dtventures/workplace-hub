@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { CalendarClock, Loader2, Pause, Play, Plus, Trash2, X, Zap } from "lucide-react";
+import { CalendarClock, Check, Copy, Loader2, Pause, Play, Plus, Trash2, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { acceptSuggestion, createWorkflowAction, dismissSuggestion, removeWorkflow, runWorkflowNow, toggleWorkflow } from "@/app/actions";
 import { Button } from "@/components/ui/button";
@@ -208,5 +208,28 @@ export function NewWorkflow({ skills, events }: { skills: { id: string; name: st
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** Copies a result to the clipboard so it can be pasted into a doc, email or chat. */
+export function CopyResult({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      data-testid="copy-result"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        } catch {
+          toast.error("Couldn't copy. Select the text instead.");
+        }
+      }}
+    >
+      {done ? <Check /> : <Copy />} {done ? "Copied" : "Copy"}
+    </Button>
   );
 }

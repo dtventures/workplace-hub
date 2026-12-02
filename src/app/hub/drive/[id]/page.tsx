@@ -1,17 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Building2,
-  Download,
-  File,
-  FileSpreadsheet,
-  FileText,
-  Image as ImageIcon,
-  Lock,
-  Presentation,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, Building2, Download, Lock, Users } from "lucide-react";
+import { FileIcon } from "@/components/hub/file-icon";
 import { requireUser } from "@/lib/session";
 import {
   canEditFile,
@@ -33,24 +23,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const ICON = {
-  doc: FileText,
-  sheet: FileSpreadsheet,
-  slides: Presentation,
-  pdf: FileText,
-  text: FileText,
-  image: ImageIcon,
-  other: File,
-};
-const TINT = {
-  doc: "text-blue-600",
-  sheet: "text-emerald-600",
-  slides: "text-orange-600",
-  pdf: "text-red-600",
-  text: "text-muted-foreground",
-  image: "text-violet-600",
-  other: "text-muted-foreground",
-};
 const VIS = {
   private: { label: "Just me", icon: Lock },
   team: { label: "My team", icon: Users },
@@ -89,7 +61,6 @@ export default async function FilePage({
   const canEdit = canEditFile(user, file);
   const readOnly = old || !canEdit;
   const src = `/api/v1/files/${id}${old ? `?v=${viewing}` : ""}`;
-  const Icon = ICON[kind];
   const V = VIS[file.visibility];
 
   return (
@@ -104,7 +75,7 @@ export default async function FilePage({
             <ArrowLeft />
           </Link>
         </Button>
-        <Icon className={`size-5 shrink-0 ${TINT[kind]}`} />
+        <FileIcon name={file.name} mime={file.mime} tile className="size-8" />
         <div className="min-w-0 flex-1">
           <h1
             className="truncate text-sm font-semibold sm:text-base"
@@ -168,7 +139,7 @@ export default async function FilePage({
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 px-4 py-24 text-center">
-            <File className="text-muted-foreground size-10" />
+            <FileIcon name={file.name} mime={file.mime} tile className="size-16 [&_svg]:size-8" />
             <p className="font-medium">
               This file can&apos;t be previewed in the hub
             </p>

@@ -55,7 +55,7 @@ export default async function HubPage({ searchParams }: { searchParams: Promise<
       {tab === "memory" && <MemoryTab user={user} sp={sp} />}
       {tab === "skills" && <SkillsPanel skills={listSkills(user)} viewerId={user.id} />}
       {tab === "workflows" && <WorkflowsPanel user={user} />}
-      {tab === "drive" && <DrivePanel user={user} filter={sp.files} />}
+      {tab === "drive" && <DrivePanel user={user} filter={sp.files} view={sp.view === "grid" ? "grid" : "list"} />}
       {tab === "bot" && <BotPanel baseUrl={env.appUrl} name={user.name} slackReady={slackBotConfigured()} />}
       {tab === "agents" && <AgentsPanel tokens={listApiTokens(user.id)} tools={describeTools().map(({ name, title, description, ready, note }) => ({ name, title, description, ready, note }))} baseUrl={env.appUrl} handle={user.handle} team={team} />}
     </main>

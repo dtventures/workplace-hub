@@ -173,9 +173,15 @@ When a new item says a fact changed ("deploys now go through `make ship` instead
 
 Every document keeps its versions (who changed it, how) with one-click restore. The first person to sign in is an admin; admins manage roles and read the audit log (Settings), which records web, API, MCP and hub actions. SSO and SCIM plug in once an identity provider is connected.
 
+### Editing skills and reading results
+
+A skill's manager edits it in the hub at `/hub/skills/:slug/edit`: name, description, the requests it handles, its tools, who can use it, its status (active, paused or draft) and its Markdown instructions, with a preview. Name, description, sharing and status save in place; a change to instructions, requests or tools ships a new version, so each run stays tied to the exact instructions it used.
+
+A workflow's page shows totals, a list of runs and a reader for the selected run: the result rendered from Markdown (headings, lists, tables, checklists), a Copy button, generated files as cards, and errors or pending reviews called out.
+
 ### Drive and the toolbox
 
-Drive holds uploaded files and assets that skills generate, shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `memory.search`, `memory.get`, `memory.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
+Drive holds uploaded files and assets that skills generate, in a list view or an icon view (`?view=grid`, with image thumbnails), and each kind of file (document, spreadsheet, presentation, PDF, text, image, video, audio, archive, code, data) has its own icon and colour. Drive files are shared private/team/org like everything else, with text extracted so agents can search it. The toolbox gives every agent, skill and workflow the same built-in tools: `web.search` (Exa, Tavily or Brave by API key; demo results otherwise), `web.scrape` (blocks private network addresses), `memory.search`, `memory.get`, `memory.save`, `drive.save` and `skills.match`. A skill lists which tools it may use.
 
 ### Opening files in the hub
 

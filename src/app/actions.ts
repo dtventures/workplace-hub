@@ -26,7 +26,7 @@ import { decideDocUpdate } from "@/lib/freshness";
 import { handOverRunFiles } from "@/lib/drive";
 import { getConnector, resolveStreamSettings } from "@/lib/connectors/registry";
 import { runSync } from "@/lib/sync";
-import { createSkill, findManagedByName, publishVersion, reviewRun, setReviewRequired } from "@/lib/skills";
+import { createSkill, findManagedByName, publishVersion, reviewRun, setReviewRequired, updateSkill } from "@/lib/skills";
 import { parseSkillMd } from "@/lib/skill-md";
 import { createWorkflow, deleteWorkflow, deliverWorkflowResult, fireTeamEvent, listWorkflows, runWorkflow, setWorkflowStatus } from "@/lib/workflows";
 import { setSuggestionState, suggestWorkflows } from "@/lib/suggestions";
@@ -289,18 +289,27 @@ export async function uploadSkill(_: FormState, form: FormData): Promise<FormSta
   return { ok: `Skill "${s.name}" is live`, slug: s.slug };
 }
 
-export async function publishSkillVersion(_: FormState, form: FormData): Promise<FormState> {
+export async function saveSkillAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const id = String(form.get("id") ?? "");
-  const instructions = String(form.get("instructions") ?? "").trim();
-  const changelog = String(form.get("changelog") ?? "").trim();
-  if (!instructions || !changelog) return { error: "Add the new instructions and a short note on what changed" };
+  const list = (k: string) => form.getAll(k).map(String);
+  const visibility = form.get("visibility") === "org" ? "org" : "team";
+  const status = (["active", "paused", "draft"] as const).find((s) => s === form.get("status")) ?? "active";
   try {
-    const v = publishVersion(user, id, instructions, changelog);
+    const res = updateSkill(user, id, {
+      name: String(form.get("name") ?? ""),
+      description: String(form.get("description") ?? ""),
+      visibility,
+      status,
+      instructions: String(form.get("instructions") ?? ""),
+      triggers: list("trigger"),
+      tools: list("tool").filter((t) => TOOL_NAMES.includes(t)),
+      changelog: String(form.get("changelog") ?? ""),
+    });
     revalidatePath("/hub", "layout");
-    return { ok: `Shipped v${v}` };
+    return { ok: res.shipped ? `Saved. Shipped v${res.version}` : "Saved" };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Couldn't publish" };
+    return { error: e instanceof Error ? e.message : "Couldn't save" };
   }
 }
 
