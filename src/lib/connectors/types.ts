@@ -148,7 +148,7 @@ export interface ConnectorDefinition {
   name: string;
   category: ConnectorCategory;
   description: string;
-  /** Tile colour + monogram, so we don't ship third-party logos. */
+  /** Tile colour + monogram, used when there is no official mark for the app in logos.ts. */
   brand: { color: string; monogram: string };
   /** Env prefix for `${PREFIX}_CLIENT_ID` / `${PREFIX}_CLIENT_SECRET`. */
   envPrefix: string;

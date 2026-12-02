@@ -58,7 +58,7 @@ export function SharingForm({
       {connectors.map((c) => (
         <Card key={c.id} className="gap-4">
           <CardHeader className="flex items-center gap-3">
-            <ConnectorLogo brand={c.brand} className="size-8 text-xs" />
+            <ConnectorLogo id={c.id} brand={c.brand} className="size-8 text-xs" />
             <div>
               <CardTitle>{c.name}</CardTitle>
               <CardDescription>{c.connection?.account_label}</CardDescription>

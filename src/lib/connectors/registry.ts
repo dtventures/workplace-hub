@@ -6,9 +6,21 @@ import { notion } from "./notion";
 import { linear } from "./linear";
 import { jira } from "./jira";
 import { nangoApps } from "./nango-apps";
+import { moreMockItems } from "./more-mock";
 
 /** Order here is the order shown in onboarding: native connectors first, then apps through Nango. */
-export const connectors: ConnectorDefinition[] = [slackConnector, google, github, notion, linear, jira, ...nangoApps];
+export const connectors: ConnectorDefinition[] = [slackConnector, google, github, notion, linear, jira, ...nangoApps].map(withMoreSamples);
+
+/** Demo mode: each app's own sample items plus the shared company story in more-mock.ts. */
+function withMoreSamples(c: ConnectorDefinition): ConnectorDefinition {
+  return {
+    ...c,
+    mock(profile, opts) {
+      const base = c.mock(profile, opts);
+      return { ...base, items: [...base.items, ...moreMockItems(c.id, profile, opts.streams)] };
+    },
+  };
+}
 
 const byId = new Map(connectors.map((c) => [c.id, c]));
 

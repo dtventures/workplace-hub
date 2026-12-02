@@ -266,7 +266,7 @@ function ItemsView({ user, sp }: { user: User; sp: SP }) {
               return (
                 <Chip key={s} href={href({ source: filters.source === s ? undefined : s })} active={filters.source === s}>
                   {c ? (
-                    <ConnectorLogo brand={c.brand} className="size-4 rounded-[4px] text-[7px]" />
+                    <ConnectorLogo id={s} brand={c.brand} className="size-4 rounded-[4px] border-0 text-[7px] shadow-none [&_svg]:size-full" />
                   ) : (
                     <Bot className="size-3.5" />
                   )}

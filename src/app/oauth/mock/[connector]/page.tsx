@@ -43,7 +43,7 @@ export default async function MockConsent({
         </Alert>
         <Card>
           <CardHeader className="items-center text-center">
-            <ConnectorLogo brand={c.brand} className="mx-auto mb-2 size-12" />
+            <ConnectorLogo id={c.id} brand={c.brand} className="mx-auto mb-2 size-12" />
             <CardTitle className="text-lg">Workplace Hub wants to access your {c.name} account</CardTitle>
             <CardDescription>Signed in as {user.email}</CardDescription>
           </CardHeader>

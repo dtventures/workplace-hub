@@ -31,7 +31,7 @@ export function EntryList({ entries, viewerId }: { entries: Entry[]; viewerId: s
         return (
           <li key={e.id} className="flex gap-3 py-3">
             {brand ? (
-              <ConnectorLogo brand={brand} className="size-8 text-[10px]" />
+              <ConnectorLogo id={e.connector_id ?? undefined} brand={brand} className="size-8 text-[10px]" />
             ) : (
               <div className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg">
                 <Bot className="size-4" />

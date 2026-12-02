@@ -48,7 +48,7 @@ export function NangoConnect({ id, name, brand, state }: { id: string; name: str
   return (
     <Card className="w-full">
       <CardHeader className="flex items-center gap-3">
-        <ConnectorLogo brand={brand} />
+        <ConnectorLogo id={id} brand={brand} />
         <div className="grid gap-1">
           <CardTitle>Connect {name}</CardTitle>
           <CardDescription>Sign-in is handled by Nango. We keep only a reference to the connection.</CardDescription>

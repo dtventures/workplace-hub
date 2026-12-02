@@ -18,7 +18,7 @@ export function ConnectorCard({ c, returnTo, hint }: { c: ConnectorSummary; retu
   return (
     <Card className="gap-4" data-connector={c.id}>
       <CardHeader className="flex items-start gap-3">
-        <ConnectorLogo brand={c.brand} />
+        <ConnectorLogo id={c.id} brand={c.brand} />
         <div className="grid gap-1">
           <CardTitle className="flex items-center gap-2">{c.name}</CardTitle>
           <CardDescription>{c.description}</CardDescription>

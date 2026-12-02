@@ -43,7 +43,7 @@ export default async function ReviewStep() {
           <CardContent className="space-y-3">
             {connected.map((c) => (
               <div key={c.id} className="flex items-center gap-3 text-sm">
-                <ConnectorLogo brand={c.brand} className="size-7 text-[10px]" />
+                <ConnectorLogo id={c.id} brand={c.brand} className="size-7 text-[10px]" />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{c.name}</div>
                   <div className="text-muted-foreground truncate text-xs">{c.connection?.account_label}</div>

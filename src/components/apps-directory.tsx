@@ -79,7 +79,7 @@ export function AppsDirectory({
             {more.map((a) => (
               <Card key={a.id} className="gap-0 py-4" data-app={a.id}>
                 <CardHeader className="flex items-center gap-3 px-4">
-                  <ConnectorLogo brand={a.brand} className="size-8 text-[11px]" />
+                  <ConnectorLogo id={a.id} brand={a.brand} className="size-8 text-[11px]" />
                   <div className="grid min-w-0 gap-0.5">
                     <CardTitle className="text-sm">{a.name}</CardTitle>
                     <CardDescription className="truncate text-xs">{a.description}</CardDescription>
